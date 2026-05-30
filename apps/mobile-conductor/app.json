@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "poolsar Conductor",
+    "slug": "poolsar-conductor",
+    "version": "0.1.0",
+    "scheme": "poolsar-conductor",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#111827"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.poolsar.conductor",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "poolsar necesita tu ubicación para compartirla con los pasajeros durante el ride.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "poolsar necesita tu ubicación en segundo plano para el tracking durante el viaje.",
+        "NSMotionUsageDescription": "poolsar usa el acelerómetro para detectar conducción peligrosa y mejorar la seguridad."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#111827"
+      },
+      "package": "app.poolsar.conductor",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "@maplibre/maplibre-react-native",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "poolsar necesita acceso a la ubicación para el tracking durante el ride."
+        }
+      ]
+    ],
+    "extra": {
+      "router": {
+        "origin": false,
+        "root": "src/app"
+      },
+      "eas": {
+        "projectId": "8fc12e01-e191-48cd-843b-d848029f7625"
+      }
+    }
+  }
+}

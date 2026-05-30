@@ -1,0 +1,287 @@
+'use client';
+// =============================================================================
+// poolsar v0.2.2 — web-admin: Panel Moderador
+// Cambios respecto a v0.1:
+//   - Usa fetchApi centralizado (con token de auth) en lugar de fetch local
+//   - Muestra imagen del documento si está disponible (doc_url)
+//   - Mensaje de error visible cuando la API falla
+//   - Rechazo de documento pide motivo antes de enviar
+// =============================================================================
+import { useState }  from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { fetchApi }  from '../../lib/fetchApi';
+
+export default function PanelModerador() {
+  const queryClient                     = useQueryClient();
+  const [tabActiva, setTabActiva]       = useState<'cola' | 'incidentes'>('cola');
+  const [filtroEstado, setFiltroEstado] = useState('abierto');
+
+  const { data: stats, error: statsError } = useQuery({
+    queryKey: ['moderation', 'stats'],
+    queryFn:  () => fetchApi('/moderation/estadisticas'),
+    refetchInterval: 30_000,
+  });
+
+  const { data: cola, isLoading: cargandoCola, error: colaError } = useQuery({
+    queryKey: ['moderation', 'cola'],
+    queryFn:  () => fetchApi('/moderation/cola-verificacion'),
+    enabled:  tabActiva === 'cola',
+    refetchInterval: 60_000,
+  });
+
+  const { data: incidentes, isLoading: cargandoIncidentes } = useQuery({
+    queryKey: ['moderation', 'incidentes', filtroEstado],
+    queryFn:  () => fetchApi(`/moderation/incidentes?estado=${filtroEstado}`),
+    enabled:  tabActiva === 'incidentes',
+  });
+
+  const { mutate: verificarDoc } = useMutation({
+    mutationFn: ({ id, estado, motivo }: { id: string; estado: string; motivo?: string }) =>
+      fetchApi(`/users/documentos/${id}/verificar`, {
+        method: 'PATCH', body: JSON.stringify({ estado, motivo }),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['moderation'] }),
+  });
+
+  const { mutate: verificarVehiculo } = useMutation({
+    mutationFn: ({ id, verificado, motivoRechazo }: { id: string; verificado: boolean; motivoRechazo?: string }) =>
+      fetchApi(`/vehicles/${id}/verificar`, {
+        method: 'PATCH', body: JSON.stringify({ verificado, motivoRechazo }),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['moderation'] }),
+  });
+
+  const { mutate: actualizarIncidente } = useMutation({
+    mutationFn: ({ id, estado }: { id: string; estado: string }) =>
+      fetchApi(`/moderation/incidentes/${id}`, {
+        method: 'PATCH', body: JSON.stringify({ estado }),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['moderation'] }),
+  });
+
+  const handleRechazarDoc = (id: string) => {
+    const motivo = window.prompt('Motivo del rechazo (se enviará al conductor):');
+    if (motivo === null) return;
+    verificarDoc({ id, estado: 'rechazado', motivo });
+  };
+
+  const handleRechazarVehiculo = (id: string) => {
+    const motivo = window.prompt('Motivo del rechazo del vehículo:');
+    if (motivo === null) return;
+    verificarVehiculo({ id, verificado: false, motivoRechazo: motivo });
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <header className="bg-white border-b border-gray-200 px-6 py-4">
+        <div className="flex items-center justify-between max-w-6xl mx-auto">
+          <div>
+            <h1 className="text-xl font-bold text-gray-900">Panel Moderador</h1>
+            {statsError && (
+              <p className="text-xs text-red-500 mt-0.5">Error cargando estadísticas</p>
+            )}
+          </div>
+          <div className="flex gap-6">
+            {[
+              { label: 'Incidentes',  valor: stats?.incidentesAbiertos,   color: 'text-red-600'   },
+              { label: 'Documentos',  valor: stats?.documentosPendientes,  color: 'text-amber-600' },
+              { label: 'Vehículos',   valor: stats?.vehiculosPendientes,   color: 'text-blue-600'  },
+              { label: 'Suspendidos', valor: stats?.cuentasSuspendidas,    color: 'text-gray-600'  },
+            ].map(({ label, valor, color }) => (
+              <div key={label} className="text-center">
+                <div className={`text-2xl font-bold ${color}`}>{valor ?? '—'}</div>
+                <div className="text-xs text-gray-500">{label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-6xl mx-auto px-6 py-6">
+        <div className="flex gap-1 mb-6 bg-gray-100 p-1 rounded-lg w-fit">
+          {(['cola', 'incidentes'] as const).map((tab) => (
+            <button key={tab} onClick={() => setTabActiva(tab)}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                tabActiva === tab ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'
+              }`}>
+              {tab === 'cola' ? '📋 Cola verificación' : '⚠️ Incidentes'}
+            </button>
+          ))}
+        </div>
+
+        {tabActiva === 'cola' && (
+          <div className="space-y-6">
+            {colaError && (
+              <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-600">
+                Error cargando la cola de verificación. Verifica la conexión con el API.
+              </div>
+            )}
+
+            {cargandoCola ? <p className="text-gray-400 text-center py-12">Cargando...</p> : (
+              <>
+                <section>
+                  <h2 className="text-base font-semibold text-gray-900 mb-3">
+                    Documentos pendientes ({cola?.documentosPendientes?.length ?? 0})
+                  </h2>
+                  <div className="space-y-3">
+                    {(cola?.documentosPendientes ?? []).map((doc: Record<string, unknown>) => (
+                      <div key={String(doc['id'])} className="bg-white border border-gray-200 rounded-lg p-4">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex-1">
+                            <p className="font-medium text-gray-900">
+                              {String((doc['users'] as Record<string, string>)?.['full_name'] ?? '')}
+                            </p>
+                            <p className="text-sm text-gray-500">
+                              {String(doc['tipo'])} · {String(doc['numero'] ?? '—')}
+                            </p>
+                            <p className="text-xs text-gray-400 mt-1">
+                              Vence: {doc['fecha_vencimiento']
+                                ? new Date(String(doc['fecha_vencimiento'])).toLocaleDateString('es')
+                                : '—'
+                              } · Subido: {new Date(String(doc['created_at'])).toLocaleDateString('es')}
+                            </p>
+                          </div>
+                          {doc['documento_url'] && (
+                            <a
+                              href={String(doc['documento_url'])}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-blue-600 hover:text-blue-800 underline whitespace-nowrap"
+                            >
+                              Ver documento
+                            </a>
+                          )}
+                          <div className="flex gap-2 flex-shrink-0">
+                            <button
+                              onClick={() => verificarDoc({ id: String(doc['id']), estado: 'aprobado' })}
+                              className="px-3 py-1.5 bg-green-600 text-white text-sm rounded hover:bg-green-700"
+                            >
+                              Aprobar
+                            </button>
+                            <button
+                              onClick={() => handleRechazarDoc(String(doc['id']))}
+                              className="px-3 py-1.5 bg-red-600 text-white text-sm rounded hover:bg-red-700"
+                            >
+                              Rechazar
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    {(cola?.documentosPendientes?.length ?? 0) === 0 && (
+                      <p className="text-gray-400 text-sm py-4 text-center">Sin documentos pendientes ✓</p>
+                    )}
+                  </div>
+                </section>
+
+                <section>
+                  <h2 className="text-base font-semibold text-gray-900 mb-3">
+                    Vehículos pendientes ({cola?.vehiculosPendientes?.length ?? 0})
+                  </h2>
+                  <div className="space-y-3">
+                    {(cola?.vehiculosPendientes ?? []).map((v: Record<string, unknown>) => (
+                      <div key={String(v['id'])} className="bg-white border border-gray-200 rounded-lg p-4 flex items-center justify-between">
+                        <div>
+                          <p className="font-mono font-bold text-gray-900 text-lg">{String(v['placa'])}</p>
+                          <p className="text-sm text-gray-600">
+                            {String(v['marca'])} {String(v['modelo'])} {String(v['anio'])} · {String(v['color'])}
+                          </p>
+                          <div className="flex gap-3 mt-1">
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                              v['soat_estado'] === 'vigente' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                            }`}>
+                              SOAT: {String(v['soat_estado'] ?? '—')}
+                            </span>
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                              v['revision_tecnica_estado'] === 'vigente' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                            }`}>
+                              Rev. Técnica: {String(v['revision_tecnica_estado'] ?? '—')}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => verificarVehiculo({ id: String(v['id']), verificado: true })}
+                            className="px-3 py-1.5 bg-green-600 text-white text-sm rounded hover:bg-green-700"
+                          >
+                            Verificar
+                          </button>
+                          <button
+                            onClick={() => handleRechazarVehiculo(String(v['id']))}
+                            className="px-3 py-1.5 bg-red-600 text-white text-sm rounded hover:bg-red-700"
+                          >
+                            Rechazar
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    {(cola?.vehiculosPendientes?.length ?? 0) === 0 && (
+                      <p className="text-gray-400 text-sm py-4 text-center">Sin vehículos pendientes ✓</p>
+                    )}
+                  </div>
+                </section>
+              </>
+            )}
+          </div>
+        )}
+
+        {tabActiva === 'incidentes' && (
+          <div className="space-y-4">
+            <div className="flex gap-2">
+              {['abierto', 'en_revision', 'resuelto'].map((estado) => (
+                <button key={estado} onClick={() => setFiltroEstado(estado)}
+                  className={`px-3 py-1.5 text-sm rounded-full border transition-colors ${
+                    filtroEstado === estado
+                      ? 'bg-gray-900 text-white border-gray-900'
+                      : 'border-gray-200 text-gray-600 hover:border-gray-400'
+                  }`}>
+                  {estado.replace('_', ' ')}
+                </button>
+              ))}
+            </div>
+
+            {cargandoIncidentes ? <p className="text-gray-400 text-center py-12">Cargando...</p> : (
+              <div className="space-y-3">
+                {(incidentes?.data ?? []).map((inc: Record<string, unknown>) => (
+                  <div key={String(inc['id'])} className="bg-white border border-gray-200 rounded-lg p-4">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <p className="font-semibold text-gray-900">{String(inc['titulo'])}</p>
+                        <p className="text-sm text-gray-600 mt-1">{String(inc['descripcion'])}</p>
+                        <p className="text-xs text-gray-400 mt-2">
+                          {String((inc['reportador'] as Record<string, string>)?.['full_name'] ?? '')} ·{' '}
+                          {new Date(String(inc['created_at'])).toLocaleDateString('es')}
+                        </p>
+                      </div>
+                      <div className="flex flex-col gap-1.5 ml-4">
+                        {inc['estado'] === 'abierto' && (
+                          <button
+                            onClick={() => actualizarIncidente({ id: String(inc['id']), estado: 'en_revision' })}
+                            className="px-3 py-1.5 bg-amber-500 text-white text-xs rounded hover:bg-amber-600 whitespace-nowrap"
+                          >
+                            Tomar caso
+                          </button>
+                        )}
+                        {inc['estado'] === 'en_revision' && (
+                          <button
+                            onClick={() => actualizarIncidente({ id: String(inc['id']), estado: 'resuelto' })}
+                            className="px-3 py-1.5 bg-green-600 text-white text-xs rounded hover:bg-green-700 whitespace-nowrap"
+                          >
+                            Marcar resuelto
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {(incidentes?.data?.length ?? 0) === 0 && (
+                  <p className="text-gray-400 text-sm py-8 text-center">Sin incidentes con este estado ✓</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

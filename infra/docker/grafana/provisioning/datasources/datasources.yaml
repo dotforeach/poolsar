@@ -1,0 +1,32 @@
+# =============================================================================
+# poolsar v0.1.0 — Grafana: Datasources provisioning
+# infra/docker/grafana/provisioning/datasources/datasources.yaml
+# =============================================================================
+apiVersion: 1
+
+datasources:
+  - name:       InfluxDB-poolsar
+    type:       influxdb
+    access:     proxy
+    url:        http://influxdb:8086
+    isDefault:  true
+    jsonData:
+      version:        Flux
+      organization:   poolsar
+      defaultBucket:  telemetria
+      tlsSkipVerify:  true
+    secureJsonData:
+      token: ${INFLUXDB_TOKEN}
+
+  - name:       PostgreSQL-poolsar
+    type:       postgres
+    url:        supabase-db:5432
+    user:       ${POSTGRES_USER}
+    secureJsonData:
+      password: ${POSTGRES_PASSWORD}
+    jsonData:
+      database:         poolsar
+      sslmode:          disable
+      maxOpenConns:     5
+      maxIdleConns:     2
+      connMaxLifetime:  14400

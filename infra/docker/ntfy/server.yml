@@ -1,0 +1,41 @@
+# =============================================================================
+# poolsar v0.1.0 — Ntfy Server Configuration
+# infra/docker/ntfy/server.yml
+# Push notifications self-hosted para conductor, pasajero y agentes
+# =============================================================================
+
+# URL base del servidor (cambiar en producción)
+base-url: http://localhost:8082
+
+# Puerto de escucha
+listen-http: :80
+
+# Persistencia de mensajes (30 días)
+cache-file:     /var/lib/ntfy/cache.db
+cache-duration: 720h   # 30 días
+
+# Autenticación — en producción habilitar y crear usuarios
+auth-file:        /var/lib/ntfy/auth.db
+auth-default-access: write-only   # Cualquiera puede publicar, solo autenticados leen
+
+# Rate limiting para evitar abuso
+visitor-request-limit-burst:       60
+visitor-request-limit-replenish:   10s
+visitor-subscription-limit:        100
+
+# Tamaño máximo de mensaje
+message-size-limit: "4096"
+
+# Topics reservados de poolsar:
+# poolsar-{userId}          → Notificaciones personales por usuario
+# poolsar-sos               → SOSs activos para agentes de policía
+# poolsar-admin             → Alertas del sistema para administradores
+#
+# Ejemplo de publicación desde NestJS:
+# POST http://ntfy:80/poolsar-{userId}
+# Headers: Title: Nuevo ride, Priority: default
+# Body: Un pasajero ha solicitado unirse a tu ride.
+
+# Logging
+log-level: warn
+log-format: text

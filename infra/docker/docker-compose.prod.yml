@@ -1,0 +1,172 @@
+# =============================================================================
+# poolsar v0.1.0 — Docker Compose PRODUCCIÓN
+# Para desplegar en VPS (Hetzner, DigitalOcean, etc.)
+# Diferencias con docker-compose.yml (dev):
+#  - Imágenes con tags fijos (no :latest)
+#  - Sin hot-reload
+#  - Caddy como reverse proxy con HTTPS automático
+#  - Variables de entorno desde archivo .env (nunca en el compose)
+#  - Restart policies más agresivas
+# =============================================================================
+
+name: poolsar-prod
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # CADDY — HTTPS automático + reverse proxy
+  # ---------------------------------------------------------------------------
+  caddy:
+    image: caddy:2.9-alpine
+    container_name: poolsar_caddy_prod
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - poolsar_caddy_data:/data
+      - poolsar_caddy_config:/config
+    networks:
+      - poolsar_net
+
+  # ---------------------------------------------------------------------------
+  # SUPABASE DB
+  # ---------------------------------------------------------------------------
+  supabase-db:
+    image: supabase/postgres:15.8.1.060
+    container_name: poolsar_db_prod
+    restart: always
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB:       ${POSTGRES_DB:-poolsar}
+    volumes:
+      - poolsar_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 15s
+      timeout:  5s
+      retries:  5
+    networks:
+      - poolsar_net
+
+  # ---------------------------------------------------------------------------
+  # VALKEY
+  # ---------------------------------------------------------------------------
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    container_name: poolsar_valkey_prod
+    restart: always
+    command: valkey-server --save 300 1 --requirepass ${VALKEY_PASSWORD}
+    volumes:
+      - poolsar_valkey_data:/data
+    networks:
+      - poolsar_net
+
+  # ---------------------------------------------------------------------------
+  # MINIO
+  # ---------------------------------------------------------------------------
+  minio:
+    image: minio/minio:RELEASE.2025-04-08T15-41-24Z
+    container_name: poolsar_minio_prod
+    restart: always
+    environment:
+      MINIO_ROOT_USER:     ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    command: server /data --console-address ":9001"
+    volumes:
+      - poolsar_minio_data:/data
+    networks:
+      - poolsar_net
+
+  # ---------------------------------------------------------------------------
+  # INFLUXDB 3 CORE
+  # ---------------------------------------------------------------------------
+  influxdb:
+    image: influxdb:3-core
+    container_name: poolsar_influxdb_prod
+    restart: always
+    volumes:
+      - poolsar_influx_data:/var/lib/influxdb3
+    networks:
+      - poolsar_net
+
+  # ---------------------------------------------------------------------------
+  # GRAFANA
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana-oss:11.6.1
+    container_name: poolsar_grafana_prod
+    restart: always
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+      GF_SERVER_ROOT_URL:         https://${DOMAIN}/grafana
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_USERS_ALLOW_SIGN_UP:     "false"
+    volumes:
+      - poolsar_grafana_data:/var/lib/grafana
+      - ../docker/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - poolsar_net
+
+  # ---------------------------------------------------------------------------
+  # NTFY
+  # ---------------------------------------------------------------------------
+  ntfy:
+    image: binwiederhier/ntfy:v2.11.0
+    container_name: poolsar_ntfy_prod
+    restart: always
+    command: serve
+    volumes:
+      - poolsar_ntfy_data:/var/lib/ntfy
+      - ../docker/ntfy/server.yml:/etc/ntfy/server.yml:ro
+    networks:
+      - poolsar_net
+
+  # ---------------------------------------------------------------------------
+  # NESTJS API
+  # ---------------------------------------------------------------------------
+  api:
+    image: poolsar-api:0.1.0   # build con: docker build -f apps/api/Dockerfile.prod -t poolsar-api:0.1.0 .
+    container_name: poolsar_api_prod
+    restart: always
+    environment:
+      NODE_ENV:            production
+      PORT:                4001
+      DATABASE_URL:        postgresql://postgres:${POSTGRES_PASSWORD}@supabase-db:5432/${POSTGRES_DB:-poolsar}
+      REDIS_URL:           redis://:${VALKEY_PASSWORD}@valkey:6379
+      SUPABASE_URL:        http://supabase-db:3000
+      SUPABASE_JWT_SECRET: ${JWT_SECRET}
+      SERVICE_ROLE_KEY:    ${SERVICE_ROLE_KEY}
+      INFLUXDB_URL:        http://influxdb:8086
+      INFLUXDB_TOKEN:      ${INFLUXDB_TOKEN}
+      INFLUXDB_ORG:        poolsar
+      INFLUXDB_BUCKET:     telemetria
+      MINIO_ENDPOINT:      http://minio:9000
+      MINIO_ACCESS_KEY:    ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY:    ${MINIO_ROOT_PASSWORD}
+      STRIPE_SECRET_KEY:   ${STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+      RESEND_API_KEY:      ${RESEND_API_KEY}
+      NTFY_URL:            http://ntfy:80
+      CORS_ORIGINS:        https://${DOMAIN}
+    depends_on:
+      supabase-db:
+        condition: service_healthy
+    networks:
+      - poolsar_net
+
+volumes:
+  poolsar_pg_data:
+  poolsar_valkey_data:
+  poolsar_minio_data:
+  poolsar_influx_data:
+  poolsar_grafana_data:
+  poolsar_ntfy_data:
+  poolsar_caddy_data:
+  poolsar_caddy_config:
+
+networks:
+  poolsar_net:
+    driver: bridge
+    name:   poolsar_network_prod

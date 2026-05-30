@@ -1,0 +1,36 @@
+{
+  "name": "poolsar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma de carpooling con telemetría, GPS y botón SOS",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=24.14.1",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @poolsar/api dev",
+    "dev:mobile-conductor": "pnpm --filter @poolsar/mobile-conductor dev",
+    "dev:mobile-pasajero": "pnpm --filter @poolsar/mobile-pasajero dev",
+    "dev:web-admin": "pnpm --filter @poolsar/web-admin dev",
+    "dev:web-policia": "pnpm --filter @poolsar/web-policia dev",
+    "build": "pnpm --filter './packages/*' build && pnpm --recursive --filter './apps/*' build",
+    "test": "pnpm --recursive test",
+    "lint": "pnpm --recursive lint",
+    "typecheck": "pnpm --recursive typecheck",
+    "db:migrate": "bash scripts/db-migrate.sh",
+    "db:seed": "bash scripts/db-seed.sh",
+    "infra:up": "docker compose -f infra/docker/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker/docker-compose.yml down",
+    "infra:logs": "docker compose -f infra/docker/docker-compose.yml logs -f"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "dependencies": {
+    "@react-native-async-storage/async-storage": "^2.2.0",
+    "lucide-react-native": "^1.16.0",
+    "zustand": "^5.0.13"
+  }
+}

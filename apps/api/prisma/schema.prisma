@@ -1,0 +1,646 @@
+// =============================================================================
+// poolsar v0.1.0 — Prisma Schema
+// Refleja exactamente las migraciones SQL. Usar solo para tipado y queries.
+// Las migraciones reales son los archivos SQL en /database/migrations/
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+
+}
+
+// ---------------------------------------------------------------------------
+// Enums — deben coincidir con los ENUMs de PostgreSQL
+// ---------------------------------------------------------------------------
+enum UserRole {
+  conductor
+  pasajero
+  moderador
+  agente_policia
+  administrador
+}
+
+enum AccountStatus {
+  pendiente_verificacion
+  activo
+  suspendido_temporal
+  suspendido_permanente
+  baneado
+}
+
+enum VerificationStatus {
+  pendiente
+  aprobado
+  rechazado
+  vencido
+}
+
+enum RideStatus {
+  publicado
+  en_camino_pasajero
+  en_curso
+  completado
+  cancelado_conductor
+  cancelado_pasajero
+}
+
+enum RideRequestStatus {
+  pendiente
+  aceptada
+  rechazada
+  cancelada
+}
+
+enum SubscriptionStatus {
+  activa
+  vencida
+  cancelada
+  en_gracia
+}
+
+enum SosStatus {
+  activo
+  atendido
+  falsa_alarma
+  cerrado
+}
+
+enum SosPriority {
+  baja
+  media
+  alta
+  critica
+}
+
+enum IncidentStatus {
+  abierto
+  en_revision
+  resuelto
+  cerrado
+  escalado
+}
+
+enum TelemetryEventType {
+  frenada_brusca
+  aceleracion_brusca
+  curva_pronunciada
+  exceso_velocidad
+  desvio_ruta
+  telefono_en_mano
+}
+
+enum PaymentMethod {
+  stripe
+  mercadopago
+  efectivo
+}
+
+enum PaymentStatus {
+  pendiente
+  completado
+  fallido
+  reembolsado
+}
+
+enum NotificationType {
+  ride_solicitud
+  ride_aceptado
+  ride_iniciado
+  ride_completado
+  ride_cancelado
+  sos_activado
+  suscripcion_vence
+  documento_vence
+  cuenta_suspendida
+  calificacion_recibida
+}
+
+// ---------------------------------------------------------------------------
+// Modelos
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String        @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  authId        String        @unique @map("auth_id") @db.Uuid
+  role          UserRole
+  accountStatus AccountStatus @default(pendiente_verificacion) @map("account_status")
+  email         String        @unique
+  phone         String?       @unique
+  phoneVerified Boolean       @default(false) @map("phone_verified")
+  fullName      String        @map("full_name")
+  avatarUrl     String?       @map("avatar_url")
+  dateOfBirth   DateTime?     @map("date_of_birth") @db.Date
+  pushToken     String?       @map("push_token")
+  lastSeenAt    DateTime?     @map("last_seen_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  conductor             Conductor?
+  pasajero              Pasajero?
+  moderador             Moderador?
+  agente                AgentePolicía?
+  administrador         Administrador?
+  contactosEmergencia   ContactoEmergencia[]
+  documentosIdentidad   DocumentoIdentidad[]
+  notificaciones        Notificacion[]
+  calificacionesEmisor  Calificacion[]  @relation("evaluador")
+  calificacionesReceptor Calificacion[] @relation("evaluado")
+  incidentesReportados  Incidente[]     @relation("reportado_por")
+  sosActivados          SosAlerta[]     @relation("activado_por")
+  auditLogs             AuditLog[]
+
+  @@map("users")
+}
+
+model Conductor {
+  id                      String             @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId                  String             @unique @map("user_id") @db.Uuid
+  licenciaNumero          String             @map("licencia_numero")
+  licenciaTipo            String             @map("licencia_tipo")
+  licenciaVence           DateTime           @map("licencia_vence") @db.Date
+  licenciaUrl             String?            @map("licencia_url")
+  licenciaVerificada      VerificationStatus @default(pendiente) @map("licencia_verificada")
+  antecedentesVerificados Boolean            @default(false) @map("antecedentes_verificados")
+  antecedentesFecha       DateTime?          @map("antecedentes_fecha") @db.Date
+  antecedentesUrl         String?            @map("antecedentes_url")
+  drivingScore            Decimal            @default(100) @map("driving_score") @db.Decimal(5, 2)
+  ratingPromedio          Decimal            @default(0) @map("rating_promedio") @db.Decimal(3, 2)
+  ratingTotalVotos        Int                @default(0) @map("rating_total_votos")
+  ridesCompletadosTotal   Int                @default(0) @map("rides_completados_total")
+  createdAt               DateTime           @default(now()) @map("created_at")
+  updatedAt               DateTime           @updatedAt @map("updated_at")
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehiculos     Vehiculo[]
+  suscripciones Suscripcion[]
+  rides         Ride[]
+  telemetriaEventos TelemetriaEvento[]
+  telemetriaResumenes TelemetriaResumenRide[]
+  pagos         Pago[]
+
+  @@map("conductores")
+}
+
+model Pasajero {
+  id                    String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId                String   @unique @map("user_id") @db.Uuid
+  preferenciaMusica     Boolean  @default(true) @map("preferencia_musica")
+  preferenciaAc         Boolean  @default(true) @map("preferencia_ac")
+  preferenciaSilencio   Boolean  @default(false) @map("preferencia_silencio")
+  ratingPromedio        Decimal  @default(0) @map("rating_promedio") @db.Decimal(3, 2)
+  ratingTotalVotos      Int      @default(0) @map("rating_total_votos")
+  ridesCompletadosTotal Int      @default(0) @map("rides_completados_total")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  solicitudes  RideSolicitud[]
+  ridePasajeros RidePasajero[]
+
+  @@map("pasajeros")
+}
+
+model Moderador {
+  id             String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId         String   @unique @map("user_id") @db.Uuid
+  puedeSuspender Boolean  @default(true) @map("puede_suspender")
+  puedeVerificar Boolean  @default(true) @map("puede_verificar")
+  departamento   String?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incidentes Incidente[] @relation("asignado_a")
+
+  @@map("moderadores")
+}
+
+model AgentePolicía {
+  id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId       String   @unique @map("user_id") @db.Uuid
+  badgeNumero  String   @unique @map("badge_numero")
+  unidad       String?
+  turno        String?
+  activoTurno  Boolean  @default(false) @map("activo_turno")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sosAtendidos SosAlerta[] @relation("atendido_por")
+  despachos   SosDespacho[]
+
+  @@map("agentes_policia")
+}
+
+model Administrador {
+  id              String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId          String   @unique @map("user_id") @db.Uuid
+  puedeCrearRoles Boolean  @default(true) @map("puede_crear_roles")
+  nivelAcceso     Int      @default(1) @map("nivel_acceso")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("administradores")
+}
+
+model ContactoEmergencia {
+  id          String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  nombre      String
+  telefono    String
+  relacion    String
+  esPrincipal Boolean  @default(false) @map("es_principal")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("contactos_emergencia")
+}
+
+model DocumentoIdentidad {
+  id               String             @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId           String             @map("user_id") @db.Uuid
+  tipo             String
+  numero           String
+  fechaVencimiento DateTime?          @map("fecha_vencimiento") @db.Date
+  urlFrente        String             @map("url_frente")
+  urlReverso       String?            @map("url_reverso")
+  urlSelfie        String?            @map("url_selfie")
+  estado           VerificationStatus @default(pendiente)
+  revisadoPor      String?            @map("revisado_por") @db.Uuid
+  notasRevision    String?            @map("notas_revision")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("documentos_identidad")
+}
+
+model Vehiculo {
+  id                       String             @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  conductorId              String             @map("conductor_id") @db.Uuid
+  marca                    String
+  modelo                   String
+  anio                     Int
+  color                    String
+  placa                    String             @unique
+  capacidadPasajeros       Int                @default(4) @map("capacidad_pasajeros")
+  fotoFrenteUrl            String?            @map("foto_frente_url")
+  fotoInteriorUrl          String?            @map("foto_interior_url")
+  fotoLateralUrl           String?            @map("foto_lateral_url")
+  soatNumero               String?            @map("soat_numero")
+  soatVence                DateTime?          @map("soat_vence") @db.Date
+  soatUrl                  String?            @map("soat_url")
+  soatEstado               VerificationStatus @default(pendiente) @map("soat_estado")
+  revisionTecnicaVence     DateTime?          @map("revision_tecnica_vence") @db.Date
+  revisionTecnicaUrl       String?            @map("revision_tecnica_url")
+  revisionTecnicaEstado    VerificationStatus @default(pendiente) @map("revision_tecnica_estado")
+  activo                   Boolean            @default(true)
+  verificado               Boolean            @default(false)
+  createdAt                DateTime           @default(now()) @map("created_at")
+  updatedAt                DateTime           @updatedAt @map("updated_at")
+
+  conductor Conductor @relation(fields: [conductorId], references: [id], onDelete: Cascade)
+  rides     Ride[]
+
+  @@map("vehiculos")
+}
+
+model Suscripcion {
+  id                   String             @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  conductorId          String             @map("conductor_id") @db.Uuid
+  periodoInicio        DateTime           @map("periodo_inicio") @db.Date
+  periodoFin           DateTime           @map("periodo_fin") @db.Date
+  estado               SubscriptionStatus @default(activa)
+  ridesDisponibles     Int                @default(60) @map("rides_disponibles")
+  ridesUsados          Int                @default(0) @map("rides_usados")
+  metodoPago           PaymentMethod      @default(stripe) @map("metodo_pago")
+  monto                Decimal            @default(30.00) @db.Decimal(10, 2)
+  moneda               String             @default("USD")
+  pagoEstado           PaymentStatus      @default(pendiente) @map("pago_estado")
+  stripeSubscriptionId String?            @map("stripe_subscription_id")
+  stripePaymentIntent  String?            @map("stripe_payment_intent")
+  mpPreferenceId       String?            @map("mp_preference_id")
+  renovacionAutomatica Boolean            @default(true) @map("renovacion_automatica")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  conductor Conductor @relation(fields: [conductorId], references: [id], onDelete: Cascade)
+  rides     Ride[]
+  pagos     Pago[]
+
+  @@map("suscripciones")
+}
+
+model Pago {
+  id               String        @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  suscripcionId    String        @map("suscripcion_id") @db.Uuid
+  conductorId      String        @map("conductor_id") @db.Uuid
+  monto            Decimal       @db.Decimal(10, 2)
+  moneda           String        @default("USD")
+  metodoPago       PaymentMethod @map("metodo_pago")
+  estado           PaymentStatus @default(pendiente)
+  referenciaExterna String?      @map("referencia_externa")
+  payloadRespuesta Json?         @map("payload_respuesta")
+  procesadoEn      DateTime?     @map("procesado_en")
+  createdAt        DateTime      @default(now()) @map("created_at")
+
+  suscripcion Suscripcion @relation(fields: [suscripcionId], references: [id])
+  conductor   Conductor   @relation(fields: [conductorId], references: [id])
+
+  @@map("pagos")
+}
+
+model Ride {
+  id                  String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  conductorId         String     @map("conductor_id") @db.Uuid
+  vehiculoId          String     @map("vehiculo_id") @db.Uuid
+  suscripcionId       String     @map("suscripcion_id") @db.Uuid
+  origenNombre        String     @map("origen_nombre")
+  origenDireccion     String     @map("origen_direccion")
+  origenLat           Decimal    @map("origen_lat") @db.Decimal(10, 7)
+  origenLng           Decimal    @map("origen_lng") @db.Decimal(10, 7)
+  destinoNombre       String     @map("destino_nombre")
+  destinoDireccion    String     @map("destino_direccion")
+  destinoLat          Decimal    @map("destino_lat") @db.Decimal(10, 7)
+  destinoLng          Decimal    @map("destino_lng") @db.Decimal(10, 7)
+  rutaDistanciaKm     Decimal?   @map("ruta_distancia_km") @db.Decimal(8, 2)
+  rutaDuracionMin     Int?       @map("ruta_duracion_min")
+  rutaPolilinea       String?    @map("ruta_polilinea")
+  asientosDisponibles Int        @default(1) @map("asientos_disponibles")
+  asientosOcupados    Int        @default(0) @map("asientos_ocupados")
+  horaSalida          DateTime   @map("hora_salida")
+  precioSugerido      Decimal?   @map("precio_sugerido") @db.Decimal(8, 2)
+  notas               String?
+  permiteEquipaje     Boolean    @default(false) @map("permite_equipaje")
+  soloMujeres         Boolean    @default(false) @map("solo_mujeres")
+  estado              RideStatus @default(publicado)
+  iniciadoEn          DateTime?  @map("iniciado_en")
+  completadoEn        DateTime?  @map("completado_en")
+  canceladoEn         DateTime?  @map("cancelado_en")
+  motivoCancelacion   String?    @map("motivo_cancelacion")
+  pinVerificacion     String     @map("pin_verificacion") @db.Char(4)
+  pinConfirmado       Boolean    @default(false) @map("pin_confirmado")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+
+  conductor         Conductor          @relation(fields: [conductorId], references: [id])
+  vehiculo          Vehiculo           @relation(fields: [vehiculoId], references: [id])
+  suscripcion       Suscripcion        @relation(fields: [suscripcionId], references: [id])
+  solicitudes       RideSolicitud[]
+  pasajeros         RidePasajero[]
+  ubicaciones       UbicacionTiempoReal[]
+  calificaciones    Calificacion[]
+  telemetriaEventos TelemetriaEvento[]
+  telemetriaResumen TelemetriaResumenRide?
+  sosAlertas        SosAlerta[]
+  incidentes        Incidente[]
+
+  @@map("rides")
+}
+
+model RideSolicitud {
+  id           String            @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  rideId       String            @map("ride_id") @db.Uuid
+  pasajeroId   String            @map("pasajero_id") @db.Uuid
+  asientos     Int               @default(1)
+  estado       RideRequestStatus @default(pendiente)
+  mensaje      String?
+  respondidoEn DateTime?         @map("respondido_en")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  ride          Ride           @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  pasajero      Pasajero       @relation(fields: [pasajeroId], references: [id])
+  ridePasajero  RidePasajero?
+
+  @@unique([rideId, pasajeroId])
+  @@map("ride_solicitudes")
+}
+
+model RidePasajero {
+  id          String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  rideId      String    @map("ride_id") @db.Uuid
+  pasajeroId  String    @map("pasajero_id") @db.Uuid
+  solicitudId String    @unique @map("solicitud_id") @db.Uuid
+  asientos    Int       @default(1)
+  abordado    Boolean   @default(false)
+  abordadoEn  DateTime? @map("abordado_en")
+  destinoLat  Decimal?  @map("destino_lat") @db.Decimal(10, 7)
+  destinoLng  Decimal?  @map("destino_lng") @db.Decimal(10, 7)
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  ride      Ride          @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  pasajero  Pasajero      @relation(fields: [pasajeroId], references: [id])
+  solicitud RideSolicitud @relation(fields: [solicitudId], references: [id])
+
+  @@unique([rideId, pasajeroId])
+  @@map("ride_pasajeros")
+}
+
+model UbicacionTiempoReal {
+  id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  rideId       String   @map("ride_id") @db.Uuid
+  conductorId  String   @map("conductor_id") @db.Uuid
+  lat          Decimal  @db.Decimal(10, 7)
+  lng          Decimal  @db.Decimal(10, 7)
+  velocidadKmh Decimal? @map("velocidad_kmh") @db.Decimal(5, 1)
+  rumbo        Decimal? @db.Decimal(5, 1)
+  precisionM   Decimal? @map("precision_m") @db.Decimal(6, 1)
+  registradoEn DateTime @default(now()) @map("registrado_en")
+
+  ride      Ride      @relation(fields: [rideId], references: [id], onDelete: Cascade)
+
+  @@map("ubicaciones_tiempo_real")
+}
+
+model Calificacion {
+  id          String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  rideId      String   @map("ride_id") @db.Uuid
+  evaluadorId String   @map("evaluador_id") @db.Uuid
+  evaluadoId  String   @map("evaluado_id") @db.Uuid
+  puntuacion  Int
+  comentario  String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  ride      Ride @relation(fields: [rideId], references: [id])
+  evaluador User @relation("evaluador", fields: [evaluadorId], references: [id])
+  evaluado  User @relation("evaluado", fields: [evaluadoId], references: [id])
+
+  @@unique([rideId, evaluadorId, evaluadoId])
+  @@map("calificaciones")
+}
+
+model SosAlerta {
+  id                   String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  activadoPor          String      @map("activado_por") @db.Uuid
+  activadoPorRol       UserRole    @map("activado_por_rol")
+  rideId               String?     @map("ride_id") @db.Uuid
+  lat                  Decimal     @db.Decimal(10, 7)
+  lng                  Decimal     @db.Decimal(10, 7)
+  direccionAproximada  String?     @map("direccion_aproximada")
+  precisionM           Decimal?    @map("precision_m") @db.Decimal(6, 1)
+  prioridad            SosPriority @default(alta)
+  estado               SosStatus   @default(activo)
+  afectadoNombre       String      @map("afectado_nombre")
+  afectadoTelefono     String?     @map("afectado_telefono")
+  afectadoFotoUrl      String?     @map("afectado_foto_url")
+  vehiculoPlaca        String?     @map("vehiculo_placa")
+  vehiculoMarca        String?     @map("vehiculo_marca")
+  vehiculoModelo       String?     @map("vehiculo_modelo")
+  vehiculoColor        String?     @map("vehiculo_color")
+  atendidoPor          String?     @map("atendido_por") @db.Uuid
+  atendidoEn           DateTime?   @map("atendido_en")
+  notasAtencion        String?     @map("notas_atencion")
+  contactoNotificado   Boolean     @default(false) @map("contacto_notificado")
+  smsEnviado           Boolean     @default(false) @map("sms_enviado")
+  activadoEn           DateTime    @default(now()) @map("activado_en")
+  cerradoEn            DateTime?   @map("cerrado_en")
+  createdAt            DateTime    @default(now()) @map("created_at")
+  updatedAt            DateTime    @updatedAt @map("updated_at")
+
+  activador   User           @relation("activado_por", fields: [activadoPor], references: [id])
+  agente      AgentePolicía? @relation("atendido_por", fields: [atendidoPor], references: [id])
+  ride        Ride?          @relation(fields: [rideId], references: [id])
+  ubicaciones SosUbicacion[]
+  despachos   SosDespacho[]
+
+  @@map("sos_alertas")
+}
+
+model SosUbicacion {
+  id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  sosId        String   @map("sos_id") @db.Uuid
+  lat          Decimal  @db.Decimal(10, 7)
+  lng          Decimal  @db.Decimal(10, 7)
+  velocidadKmh Decimal? @map("velocidad_kmh") @db.Decimal(5, 1)
+  registradoEn DateTime @default(now()) @map("registrado_en")
+
+  sos SosAlerta @relation(fields: [sosId], references: [id], onDelete: Cascade)
+
+  @@map("sos_ubicaciones")
+}
+
+model SosDespacho {
+  id            String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  sosId         String    @map("sos_id") @db.Uuid
+  agenteId      String    @map("agente_id") @db.Uuid
+  notas         String?
+  despachado_en DateTime  @default(now())
+  llegadaEn     DateTime? @map("llegada_en")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  sos    SosAlerta     @relation(fields: [sosId], references: [id])
+  agente AgentePolicía @relation(fields: [agenteId], references: [id])
+
+  @@map("sos_despachos")
+}
+
+model TelemetriaEvento {
+  id           String             @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  rideId       String             @map("ride_id") @db.Uuid
+  conductorId  String             @map("conductor_id") @db.Uuid
+  tipo         TelemetryEventType
+  severidad    Int                @default(1)
+  lat          Decimal?           @db.Decimal(10, 7)
+  lng          Decimal?           @db.Decimal(10, 7)
+  velocidadKmh Decimal?           @map("velocidad_kmh") @db.Decimal(5, 1)
+  valorSensor  Decimal?           @map("valor_sensor") @db.Decimal(8, 4)
+  penalizacion Decimal            @default(0) @db.Decimal(4, 2)
+  registradoEn DateTime           @default(now()) @map("registrado_en")
+
+  ride      Ride      @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  conductor Conductor @relation(fields: [conductorId], references: [id])
+
+  @@map("telemetria_eventos")
+}
+
+model TelemetriaResumenRide {
+  id                    String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  rideId                String   @unique @map("ride_id") @db.Uuid
+  conductorId           String   @map("conductor_id") @db.Uuid
+  frenadasBruscas       Int      @default(0) @map("frenadas_bruscas")
+  aceleracionesBruscas  Int      @default(0) @map("aceleraciones_bruscas")
+  curvasPronunciadas    Int      @default(0) @map("curvas_pronunciadas")
+  excesosVelocidad      Int      @default(0) @map("excesos_velocidad")
+  desviosRuta           Int      @default(0) @map("desvios_ruta")
+  velocidadMaximaKmh    Decimal? @map("velocidad_maxima_kmh") @db.Decimal(5, 1)
+  velocidadPromedioKmh  Decimal? @map("velocidad_promedio_kmh") @db.Decimal(5, 1)
+  distanciaKm           Decimal? @map("distancia_km") @db.Decimal(8, 2)
+  duracionMin           Int?     @map("duracion_min")
+  scoreRide             Decimal  @default(100) @map("score_ride") @db.Decimal(5, 2)
+  penalizacionTotal     Decimal  @default(0) @map("penalizacion_total") @db.Decimal(6, 2)
+  generadoEn            DateTime @default(now()) @map("generado_en")
+
+  ride      Ride      @relation(fields: [rideId], references: [id])
+  conductor Conductor @relation(fields: [conductorId], references: [id])
+
+  @@map("telemetria_resumen_ride")
+}
+
+model Incidente {
+  id              String         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  rideId          String?        @map("ride_id") @db.Uuid
+  reportadoPor    String         @map("reportado_por") @db.Uuid
+  reportadoContra String?        @map("reportado_contra") @db.Uuid
+  sosId           String?        @map("sos_id") @db.Uuid
+  titulo          String
+  descripcion     String
+  evidenciaUrls   String[]       @map("evidencia_urls")
+  estado          IncidentStatus @default(abierto)
+  asignadoA       String?        @map("asignado_a") @db.Uuid
+  resolucion      String?
+  resueltofEn     DateTime?      @map("resuelto_en")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  ride          Ride?      @relation(fields: [rideId], references: [id])
+  reportador    User       @relation("reportado_por", fields: [reportadoPor], references: [id])
+  moderador     Moderador? @relation("asignado_a", fields: [asignadoA], references: [id])
+
+  @@map("incidentes")
+}
+
+model Notificacion {
+  id             String           @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  tipo           NotificationType
+  titulo         String
+  cuerpo         String
+  datos          Json?
+  leida          Boolean          @default(false)
+  leidaEn        DateTime?        @map("leida_en")
+  pushEnviada    Boolean          @default(false) @map("push_enviada")
+  pushEnviadaEn  DateTime?        @map("push_enviada_en")
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notificaciones")
+}
+
+model AuditLog {
+  id             String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  usuarioId      String   @map("usuario_id") @db.Uuid
+  accion         String
+  tablaAfectada  String?  @map("tabla_afectada")
+  registroId     String?  @map("registro_id") @db.Uuid
+  datosAntes     Json?    @map("datos_antes")
+  datosDespues   Json?    @map("datos_despues")
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  usuario User @relation(fields: [usuarioId], references: [id])
+
+  @@map("audit_log")
+}

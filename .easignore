@@ -1,0 +1,15 @@
+node_modules/
+.expo/
+android/
+ios/
+*.log
+apps/mobile-conductor/node_modules/
+apps/mobile-pasajero/node_modules/
+apps/web-admin/node_modules/
+apps/web-admin/.next/
+apps/web-policia/node_modules/
+apps/web-policia/.next/
+apps/api/node_modules/
+apps/api/dist/
+packages/*/node_modules/
+infra/docker/.env

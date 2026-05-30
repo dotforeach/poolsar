@@ -1,0 +1,145 @@
+{
+  "info": {
+    "name":        "poolsar API v0.1.0",
+    "description": "Colección completa de endpoints. Base URL: http://localhost:4001/api/v1",
+    "schema":      "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl",           "value": "http://localhost:4001/api/v1" },
+    { "key": "conductorToken",    "value": "" },
+    { "key": "pasajeroToken",     "value": "" },
+    { "key": "moderadorToken",    "value": "" },
+    { "key": "agenteToken",       "value": "" },
+    { "key": "adminToken",        "value": "" },
+    { "key": "rideId",            "value": "" },
+    { "key": "vehiculoId",        "value": "" },
+    { "key": "sosId",             "value": "" }
+  ],
+  "item": [
+    {
+      "name": "🔐 Auth",
+      "item": [
+        {
+          "name": "Login Conductor",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "const r = pm.response.json();",
+            "pm.collectionVariables.set('conductorToken', r.accessToken);"
+          ]}}],
+          "request": {
+            "method": "POST", "url": "{{baseUrl}}/auth/login",
+            "body": { "mode": "raw", "raw": "{\"email\":\"conductor1@poolsar.dev\",\"password\":\"Poolsar@2025!\"}", "options": { "raw": { "language": "json" }}}
+          }
+        },
+        {
+          "name": "Login Pasajero",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "const r = pm.response.json();",
+            "pm.collectionVariables.set('pasajeroToken', r.accessToken);"
+          ]}}],
+          "request": {
+            "method": "POST", "url": "{{baseUrl}}/auth/login",
+            "body": { "mode": "raw", "raw": "{\"email\":\"pasajero1@poolsar.dev\",\"password\":\"Poolsar@2025!\"}", "options": { "raw": { "language": "json" }}}
+          }
+        },
+        {
+          "name": "Registro Conductor",
+          "request": {
+            "method": "POST", "url": "{{baseUrl}}/auth/register",
+            "body": { "mode": "raw", "raw": "{\"email\":\"nuevo@test.com\",\"password\":\"Poolsar@2025!\",\"fullName\":\"Test Conductor\",\"role\":\"conductor\",\"phone\":\"+50299999999\"}", "options": { "raw": { "language": "json" }}}
+          }
+        }
+      ]
+    },
+    {
+      "name": "👤 Usuarios",
+      "item": [
+        { "name": "Mi perfil",          "request": { "method": "GET", "url": "{{baseUrl}}/users/me", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{conductorToken}}" }] }}},
+        { "name": "Mis documentos",     "request": { "method": "GET", "url": "{{baseUrl}}/users/me/documentos", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{conductorToken}}" }] }}},
+        { "name": "Mis contactos SOS",  "request": { "method": "GET", "url": "{{baseUrl}}/users/me/contactos-emergencia", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{conductorToken}}" }] }}}
+      ]
+    },
+    {
+      "name": "🚗 Vehículos",
+      "item": [
+        { "name": "Mis vehículos", "request": { "method": "GET", "url": "{{baseUrl}}/vehicles", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{conductorToken}}" }] }}},
+        {
+          "name": "Crear vehículo",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "const r = pm.response.json();",
+            "pm.collectionVariables.set('vehiculoId', r.id);"
+          ]}}],
+          "request": {
+            "method": "POST", "url": "{{baseUrl}}/vehicles",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{conductorToken}}" }] },
+            "body": { "mode": "raw", "raw": "{\"marca\":\"Toyota\",\"modelo\":\"Corolla\",\"anio\":2020,\"color\":\"Gris\",\"placa\":\"P-TEST01\",\"capacidadPasajeros\":4}", "options": { "raw": { "language": "json" }}}
+          }
+        }
+      ]
+    },
+    {
+      "name": "🗺️ Rides",
+      "item": [
+        {
+          "name": "Crear ride (Conductor)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "const r = pm.response.json();",
+            "pm.collectionVariables.set('rideId', r.id);"
+          ]}}],
+          "request": {
+            "method": "POST", "url": "{{baseUrl}}/rides",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{conductorToken}}" }] },
+            "body": { "mode": "raw", "raw": "{\"vehiculoId\":\"{{vehiculoId}}\",\"origenNombre\":\"Zona 10\",\"origenDireccion\":\"6a Avenida Zona 10\",\"origenLat\":14.5995,\"origenLng\":-90.5133,\"destinoNombre\":\"Zona 4\",\"destinoDireccion\":\"4a Calle Zona 4\",\"destinoLat\":14.6349,\"destinoLng\":-90.5178,\"asientosDisponibles\":3,\"horaSalida\":\"2025-12-25T08:00:00.000Z\"}", "options": { "raw": { "language": "json" }}}
+          }
+        },
+        { "name": "Buscar rides cercanos (Pasajero)", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/rides/buscar?origenLat=14.5995&origenLng=-90.5133&destinoLat=14.6349&destinoLng=-90.5178&radiusKm=3", "host": ["{{baseUrl}}"], "path": ["rides","buscar"], "query": [{"key":"origenLat","value":"14.5995"},{"key":"origenLng","value":"-90.5133"},{"key":"destinoLat","value":"14.6349"},{"key":"destinoLng","value":"-90.5178"},{"key":"radiusKm","value":"3"}] }, "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{pasajeroToken}}" }] }}},
+        { "name": "Ver mis rides", "request": { "method": "GET", "url": "{{baseUrl}}/rides/mis-rides", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{conductorToken}}" }] }}},
+        { "name": "Solicitudes del ride", "request": { "method": "GET", "url": "{{baseUrl}}/rides/{{rideId}}/solicitudes", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{conductorToken}}" }] }}},
+        { "name": "Solicitar ride (Pasajero)", "request": { "method": "POST", "url": "{{baseUrl}}/rides/{{rideId}}/solicitar", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{pasajeroToken}}" }] }, "body": { "mode": "raw", "raw": "{\"asientos\":1}", "options": { "raw": { "language": "json" }}}}},
+        { "name": "Iniciar viaje", "request": { "method": "PATCH", "url": "{{baseUrl}}/rides/{{rideId}}/estado", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{conductorToken}}" }] }, "body": { "mode": "raw", "raw": "{\"estado\":\"en_curso\"}", "options": { "raw": { "language": "json" }}}}},
+        { "name": "Confirmar PIN (Pasajero)", "request": { "method": "POST", "url": "{{baseUrl}}/rides/{{rideId}}/confirmar-pin", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{pasajeroToken}}" }] }, "body": { "mode": "raw", "raw": "{\"pin\":\"4827\"}", "options": { "raw": { "language": "json" }}}}}
+      ]
+    },
+    {
+      "name": "🚨 SOS",
+      "item": [
+        {
+          "name": "Activar SOS",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "const r = pm.response.json();",
+            "pm.collectionVariables.set('sosId', r.id);"
+          ]}}],
+          "request": {
+            "method": "POST", "url": "{{baseUrl}}/sos",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{conductorToken}}" }] },
+            "body": { "mode": "raw", "raw": "{\"rideId\":\"{{rideId}}\",\"lat\":14.5995,\"lng\":-90.5133}", "options": { "raw": { "language": "json" }}}
+          }
+        },
+        { "name": "SOSs activos (Agente)", "request": { "method": "GET", "url": "{{baseUrl}}/sos/activos", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{agenteToken}}" }] }}},
+        { "name": "Marcar SOS atendido", "request": { "method": "PATCH", "url": "{{baseUrl}}/sos/{{sosId}}", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{agenteToken}}" }] }, "body": { "mode": "raw", "raw": "{\"estado\":\"atendido\",\"notasAtencion\":\"Unidad despachada al sector.\"}", "options": { "raw": { "language": "json" }}}}}
+      ]
+    },
+    {
+      "name": "💳 Suscripciones",
+      "item": [
+        { "name": "Mi suscripción",     "request": { "method": "GET",  "url": "{{baseUrl}}/subscriptions/mi-suscripcion", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{conductorToken}}" }] }}},
+        { "name": "Crear checkout $30", "request": { "method": "POST", "url": "{{baseUrl}}/subscriptions/checkout", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{conductorToken}}" }] }}}
+      ]
+    },
+    {
+      "name": "📋 Moderación",
+      "item": [
+        { "name": "Cola de verificación", "request": { "method": "GET", "url": "{{baseUrl}}/moderation/cola-verificacion", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{moderadorToken}}" }] }}},
+        { "name": "Incidentes abiertos",  "request": { "method": "GET", "url": "{{baseUrl}}/moderation/incidentes?estado=abierto", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{moderadorToken}}" }] }}},
+        { "name": "Estadísticas",         "request": { "method": "GET", "url": "{{baseUrl}}/moderation/estadisticas", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{moderadorToken}}" }] }}}
+      ]
+    },
+    {
+      "name": "⚙️ Admin",
+      "item": [
+        { "name": "Métricas sistema",        "request": { "method": "GET", "url": "{{baseUrl}}/admin/metrics", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] }}},
+        { "name": "Log auditoría",           "request": { "method": "GET", "url": "{{baseUrl}}/admin/audit-log", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] }}},
+        { "name": "Roles privilegiados",     "request": { "method": "GET", "url": "{{baseUrl}}/admin/roles-privilegiados", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}" }] }}}
+      ]
+    }
+  ]
+}

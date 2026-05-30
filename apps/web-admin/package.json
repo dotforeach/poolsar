@@ -1,0 +1,35 @@
+{
+  "name": "@poolsar/web-admin",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3010",
+    "build": "next build",
+    "start": "next start -p 3010",
+    "typecheck": "tsc --noEmit",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "@poolsar/config": "workspace:*",
+    "@poolsar/types": "workspace:*",
+    "@poolsar/utils": "workspace:*",
+    "@supabase/ssr": "^0.6.1",
+    "@supabase/supabase-js": "^2.49.4",
+    "@tailwindcss/postcss": "^4.3.0",
+    "@tanstack/react-query": "^5.99.0",
+    "autoprefixer": "^10.5.0",
+    "jose": "^6.2.3",
+    "next": "15.2.4",
+    "postcss": "^8.5.15",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "recharts": "^2.15.3",
+    "tailwindcss": "^3.4.19"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "typescript": "^5.8.3"
+  }
+}

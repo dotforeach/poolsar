@@ -1,0 +1,34 @@
+# =============================================================================
+# poolsar v0.1.0 — Dockerfile de desarrollo para NestJS API
+# Hot reload via volumen montado en docker-compose
+# =============================================================================
+FROM node:24.14.1-alpine AS base
+
+# Instalar pnpm
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+
+WORKDIR /app
+
+# Copiar manifests del monorepo
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
+COPY packages/types/package.json packages/types/tsconfig.json ./packages/types/
+COPY apps/api/package.json ./apps/api/
+
+# Instalar dependencias
+RUN pnpm install --frozen-lockfile
+
+# Copiar código fuente
+COPY packages/types ./packages/types
+COPY apps/api ./apps/api
+
+# Generar tipos compartidos
+RUN pnpm --filter @poolsar/types build
+
+WORKDIR /app/apps/api
+
+# Generar Prisma client
+RUN pnpm prisma generate
+
+EXPOSE 4001
+
+CMD ["pnpm", "dev"]

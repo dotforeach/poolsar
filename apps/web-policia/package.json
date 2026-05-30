@@ -1,0 +1,34 @@
+{
+  "name": "@poolsar/web-policia",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3020",
+    "build": "next build",
+    "start": "next start -p 3020",
+    "typecheck": "tsc --noEmit",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "next": "15.2.4",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "@supabase/supabase-js": "^2.49.4",
+    "@supabase/ssr": "^0.6.1",
+    "@tanstack/react-query": "^5.99.0",
+    "leaflet": "^1.9.4",
+    "@poolsar/types": "workspace:*",
+    "@poolsar/config": "workspace:*",
+    "@poolsar/utils": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@types/leaflet": "^1.9.16",
+    "@types/node": "^22.15.3",
+    "tailwindcss": "3.4.19",
+    "autoprefixer": "10.4.21",
+    "postcss": "8.5.15"
+  }
+}

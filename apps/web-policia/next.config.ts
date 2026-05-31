@@ -8,7 +8,7 @@
 import type { NextConfig } from 'next';
 
 const API_URL      = process.env['NEXT_PUBLIC_API_URL']      ?? 'http://localhost:4001';
-const SUPABASE_URL = process.env['NEXT_PUBLIC_SUPABASE_URL'] ?? 'http://localhost:9999';
+const GOTRUE_URL = process.env['GOTRUE_URL'] ?? 'http://localhost:9999';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -21,7 +21,7 @@ const nextConfig: NextConfig = {
       },
       {
         source:      '/auth/v1/:path*',
-        destination: `${SUPABASE_URL}/:path*`,
+        destination: `${GOTRUE_URL}/:path*`,
       },
       {
         source:      '/rest/v1/:path*',

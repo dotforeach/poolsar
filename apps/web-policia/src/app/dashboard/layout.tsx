@@ -1,11 +1,8 @@
-import { redirect } from 'next/navigation';
-import { cookies }  from 'next/headers';
+import { redirect }       from 'next/navigation';
+import { cookies }        from 'next/headers';
+import { SidebarPolicia } from '../../components/SidebarPolicia';
 
-export default async function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies();
   const authCookie  = cookieStore.getAll().find(c => c.name === 'sb-access-token');
   if (!authCookie) redirect('/login');
@@ -24,8 +21,11 @@ export default async function DashboardLayout({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      {children}
+    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+      <SidebarPolicia />
+      <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        {children}
+      </div>
     </div>
   );
 }

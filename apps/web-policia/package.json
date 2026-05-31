@@ -10,25 +10,26 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "next": "15.2.4",
-    "react": "19.1.0",
-    "react-dom": "19.1.0",
-    "@supabase/supabase-js": "^2.49.4",
+    "@poolsar/config": "workspace:*",
+    "@poolsar/types": "workspace:*",
+    "@poolsar/utils": "workspace:*",
     "@supabase/ssr": "^0.6.1",
+    "@supabase/supabase-js": "^2.49.4",
     "@tanstack/react-query": "^5.99.0",
     "leaflet": "^1.9.4",
-    "@poolsar/types": "workspace:*",
-    "@poolsar/config": "workspace:*",
-    "@poolsar/utils": "workspace:*"
+    "next": "15.2.4",
+    "next-themes": "^0.4.6",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
   },
   "devDependencies": {
-    "typescript": "^5.8.3",
-    "@types/react": "^19.1.2",
-    "@types/react-dom": "^19.1.2",
     "@types/leaflet": "^1.9.16",
     "@types/node": "^22.15.3",
-    "tailwindcss": "3.4.19",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
     "autoprefixer": "10.4.21",
-    "postcss": "8.5.15"
+    "postcss": "8.5.15",
+    "tailwindcss": "3.4.19",
+    "typescript": "^5.8.3"
   }
 }

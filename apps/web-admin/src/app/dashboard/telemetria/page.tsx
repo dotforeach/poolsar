@@ -1,26 +1,20 @@
 'use client';
 // =============================================================================
-// poolsar v0.2.2 — web-admin: Telemetría de conductores
-// Cambios respecto a v0.1:
-//   - Usa fetchApi centralizado con token de auth (la función local
-//     `api()` estaba comentada y rota)
-//   - Estado de error visible cuando falla la carga
-//   - Export CSV pasa el token en el header (antes era un <a> download
-//     sin auth que fallaba con 401)
+// poolsar v0.2.2 — web-admin: Telemetría con dark mode
 // =============================================================================
-import { fetchApi }  from '../../../lib/fetchApi';
-import { useState }  from 'react';
-import { useQuery }  from '@tanstack/react-query';
+import { fetchApi } from '../../../lib/fetchApi';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   LineChart, Line, CartesianGrid,
 } from 'recharts';
 
 const SCORE_COLOR = (score: number) =>
-  score >= 85 ? 'text-green-600' : score >= 70 ? 'text-amber-600' : 'text-red-600';
+  score >= 85 ? 'text-green-600 dark:text-green-400' : score >= 70 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400';
 
 const SCORE_BG = (score: number) =>
-  score >= 85 ? 'bg-green-100' : score >= 70 ? 'bg-amber-100' : 'bg-red-100';
+  score >= 85 ? 'bg-green-100 dark:bg-green-900/40' : score >= 70 ? 'bg-amber-100 dark:bg-amber-900/40' : 'bg-red-100 dark:bg-red-900/40';
 
 export default function TelemetriaPage() {
   const [umbral,      setUmbral]      = useState(70);
@@ -42,13 +36,10 @@ export default function TelemetriaPage() {
     enabled: !!conductorId,
   });
 
-  const scoreData = (reporte?.resumenes ?? [])
-    .slice()
-    .reverse()
-    .map((r: Record<string, unknown>) => ({
-      fecha:  new Date(String(r['generado_en'])).toLocaleDateString('es', { day: '2-digit', month: 'short' }),
-      score:  Number(r['score_ride']).toFixed(1),
-    }));
+  const scoreData = (reporte?.resumenes ?? []).slice().reverse().map((r: Record<string, unknown>) => ({
+    fecha: new Date(String(r['generado_en'])).toLocaleDateString('es', { day: '2-digit', month: 'short' }),
+    score: Number(r['score_ride']).toFixed(1),
+  }));
 
   const eventosData = conductorId && reporte ? [
     { tipo: 'Frenadas',      total: reporte.resumenes?.reduce((s: number, r: Record<string, number>) => s + (r['frenadas_bruscas'] ?? 0), 0) ?? 0 },
@@ -58,58 +49,49 @@ export default function TelemetriaPage() {
     { tipo: 'Desvíos',       total: reporte.resumenes?.reduce((s: number, r: Record<string, number>) => s + (r['desvios_ruta'] ?? 0), 0) ?? 0 },
   ] : [];
 
-  // Descarga de CSV con token de auth
   const descargarCsv = () => {
     const token = document.cookie.split('; ').find(r => r.startsWith('sb-access-token='))?.split('=')[1];
     const desde = new Date(Date.now() - rango * 24 * 3600 * 1000).toISOString();
-    const url   = `/api/v1/telemetry/reportes/conductor/${conductorId}/csv?desde=${desde}`;
-
-    fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-      .then(res => res.blob())
-      .then(blob => {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `telemetria_${conductorId}_${rango}d.csv`;
-        a.click();
-        URL.revokeObjectURL(a.href);
-      })
-      .catch(() => alert('Error descargando el CSV'));
+    fetch(`/api/v1/telemetry/reportes/conductor/${conductorId}/csv?desde=${desde}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then(res => res.blob()).then(blob => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `telemetria_${conductorId}_${rango}d.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }).catch(() => alert('Error descargando el CSV'));
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-200 px-6 py-4">
-        <h1 className="text-xl font-bold text-gray-900">Telemetría de Conductores</h1>
-        <p className="text-sm text-gray-500">Análisis de seguridad en el manejo</p>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+      <header className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4">
+        <h1 className="text-xl font-bold text-gray-900 dark:text-white">Telemetría de Conductores</h1>
+        <p className="text-sm text-gray-500 dark:text-gray-400">Análisis de seguridad en el manejo</p>
       </header>
 
       <div className="flex h-[calc(100vh-73px)]">
         {/* Panel izquierdo */}
-        <aside className="w-72 border-r border-gray-200 bg-white flex flex-col overflow-hidden">
-          <div className="p-4 border-b border-gray-100">
-            <label className="text-xs font-medium text-gray-500 block mb-1">
+        <aside className="w-72 border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 flex flex-col overflow-hidden">
+          <div className="p-4 border-b border-gray-100 dark:border-gray-700">
+            <label className="text-xs font-medium text-gray-500 dark:text-gray-400 block mb-1">
               Score máximo a mostrar: {umbral}
             </label>
-            <input
-              type="range" min={0} max={100} value={umbral}
-              onChange={(e) => setUmbral(Number(e.target.value))}
-              className="w-full"
-            />
-            <div className="flex justify-between text-xs text-gray-400 mt-1">
+            <input type="range" min={0} max={100} value={umbral}
+              onChange={(e) => setUmbral(Number(e.target.value))} className="w-full" />
+            <div className="flex justify-between text-xs text-gray-400 dark:text-gray-500 mt-1">
               <span>0 (todos)</span><span>100</span>
             </div>
           </div>
 
           <div className="flex-1 overflow-y-auto">
-            {errorLista && (
-              <p className="text-xs text-red-500 text-center py-4 px-3">Error cargando conductores</p>
-            )}
+            {errorLista && <p className="text-xs text-red-500 text-center py-4 px-3">Error cargando conductores</p>}
             {cargandoLista ? (
-              <p className="text-xs text-gray-400 text-center py-8">Cargando...</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 text-center py-8">Cargando...</p>
             ) : (conductoresRiesgo ?? []).length === 0 ? (
               <div className="p-6 text-center">
-                <p className="text-sm font-medium text-gray-600">Sin conductores bajo {umbral}</p>
-                <p className="text-xs text-gray-400 mt-1">¡Todos tienen buen score!</p>
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Sin conductores bajo {umbral}</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">¡Todos tienen buen score!</p>
               </div>
             ) : (
               (conductoresRiesgo as Record<string, unknown>[]).map((c) => {
@@ -117,17 +99,13 @@ export default function TelemetriaPage() {
                 const score = Number(c['driving_score'] ?? 0);
                 const sel   = conductorId === String(c['id']);
                 return (
-                  <button key={String(c['id'])}
-                    onClick={() => setConductorId(String(c['id']))}
-                    className={`w-full text-left px-4 py-3 border-b border-gray-50 hover:bg-gray-50 transition-colors ${sel ? 'bg-blue-50 border-l-2 border-l-blue-500' : ''}`}
-                  >
+                  <button key={String(c['id'])} onClick={() => setConductorId(String(c['id']))}
+                    className={`w-full text-left px-4 py-3 border-b border-gray-50 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors ${sel ? 'bg-blue-50 dark:bg-blue-900/20 border-l-2 border-l-blue-500' : ''}`}>
                     <div className="flex items-center justify-between">
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium text-sm text-gray-900 truncate">{user?.['full_name'] ?? '—'}</p>
-                        <p className="text-xs text-gray-500 truncate">{user?.['email'] ?? '—'}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">
-                          {Number(c['rides_completados_total'] ?? 0)} rides
-                        </p>
+                        <p className="font-medium text-sm text-gray-900 dark:text-white truncate">{user?.['full_name'] ?? '—'}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{user?.['email'] ?? '—'}</p>
+                        <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{Number(c['rides_completados_total'] ?? 0)} rides</p>
                       </div>
                       <div className={`ml-3 px-2 py-1 rounded-lg text-sm font-bold ${SCORE_BG(score)} ${SCORE_COLOR(score)}`}>
                         {score.toFixed(0)}
@@ -146,70 +124,62 @@ export default function TelemetriaPage() {
             <div className="h-full flex items-center justify-center">
               <div className="text-center">
                 <div className="text-5xl mb-4">📊</div>
-                <p className="text-lg font-medium text-gray-600">Selecciona un conductor</p>
-                <p className="text-sm text-gray-400 mt-1">para ver su reporte de telemetría</p>
+                <p className="text-lg font-medium text-gray-600 dark:text-gray-300">Selecciona un conductor</p>
+                <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">para ver su reporte de telemetría</p>
               </div>
             </div>
           ) : cargandoReporte ? (
             <div className="flex items-center justify-center h-64">
-              <p className="text-gray-400">Cargando reporte...</p>
+              <p className="text-gray-400 dark:text-gray-500">Cargando reporte...</p>
             </div>
           ) : errorReporte ? (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-600">
-              Error cargando el reporte. Verifica que el conductor tiene datos de telemetría.
+            <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-xl p-6 text-sm text-red-600 dark:text-red-400">
+              Error cargando el reporte.
             </div>
           ) : (
             <div className="space-y-6">
-              <div className="bg-white rounded-xl border border-gray-200 p-5">
+              <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h2 className="text-lg font-bold text-gray-900">Reporte de telemetría</h2>
-                    <p className="text-sm text-gray-500 mt-0.5">Últimos {rango} días</p>
+                    <h2 className="text-lg font-bold text-gray-900 dark:text-white">Reporte de telemetría</h2>
+                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Últimos {rango} días</p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <select
-                      value={rango}
-                      onChange={(e) => setRango(Number(e.target.value))}
-                      className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm"
-                    >
+                    <select value={rango} onChange={(e) => setRango(Number(e.target.value))}
+                      className="border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
                       <option value={7}>7 días</option>
                       <option value={30}>30 días</option>
                       <option value={90}>90 días</option>
                     </select>
-                    <button
-                      onClick={descargarCsv}
-                      className="flex items-center gap-1.5 bg-gray-900 text-white text-sm font-semibold px-3 py-1.5 rounded-lg hover:bg-gray-700"
-                    >
+                    <button onClick={descargarCsv}
+                      className="flex items-center gap-1.5 bg-gray-900 dark:bg-gray-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg hover:bg-gray-700 dark:hover:bg-gray-500">
                       ⬇ CSV
                     </button>
-                    <div className={`px-4 py-2 rounded-xl text-xl font-black ${
-                      SCORE_BG(Number((reporte?.conductor as Record<string, number>)?.['driving_score'] ?? 0))
-                    } ${SCORE_COLOR(Number((reporte?.conductor as Record<string, number>)?.['driving_score'] ?? 0))}`}>
+                    <div className={`px-4 py-2 rounded-xl text-xl font-black ${SCORE_BG(Number((reporte?.conductor as Record<string, number>)?.['driving_score'] ?? 0))} ${SCORE_COLOR(Number((reporte?.conductor as Record<string, number>)?.['driving_score'] ?? 0))}`}>
                       {Number((reporte?.conductor as Record<string, number>)?.['driving_score'] ?? 0).toFixed(0)}
                     </div>
                   </div>
                 </div>
-
                 <div className="grid grid-cols-3 gap-4 mt-4">
                   {[
                     { label: 'Rides analizados', valor: reporte?.totalRides ?? 0 },
                     { label: 'Score promedio',   valor: reporte?.scorePromedio ?? '—' },
                     { label: 'Rating pasajeros', valor: `★ ${Number((reporte?.conductor as Record<string, number>)?.['rating_promedio'] ?? 0).toFixed(1)}` },
                   ].map(({ label, valor }) => (
-                    <div key={label} className="bg-gray-50 rounded-lg p-3 text-center">
-                      <p className="text-xl font-bold text-gray-900">{String(valor)}</p>
-                      <p className="text-xs text-gray-500 mt-0.5">{label}</p>
+                    <div key={label} className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3 text-center">
+                      <p className="text-xl font-bold text-gray-900 dark:text-white">{String(valor)}</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{label}</p>
                     </div>
                   ))}
                 </div>
               </div>
 
               {scoreData.length > 0 && (
-                <div className="bg-white rounded-xl border border-gray-200 p-5">
-                  <h3 className="text-sm font-semibold text-gray-900 mb-4">Score por ride</h3>
+                <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
+                  <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">Score por ride</h3>
                   <ResponsiveContainer width="100%" height={180}>
                     <LineChart data={scoreData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
                       <XAxis dataKey="fecha" tick={{ fontSize: 11 }} />
                       <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
                       <Tooltip formatter={(v: number) => [`${v}`, 'Score']} />
@@ -220,10 +190,8 @@ export default function TelemetriaPage() {
               )}
 
               {eventosData.length > 0 && (
-                <div className="bg-white rounded-xl border border-gray-200 p-5">
-                  <h3 className="text-sm font-semibold text-gray-900 mb-4">
-                    Eventos acumulados (últimos {rango} días)
-                  </h3>
+                <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
+                  <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">Eventos acumulados (últimos {rango} días)</h3>
                   <ResponsiveContainer width="100%" height={160}>
                     <BarChart data={eventosData}>
                       <XAxis dataKey="tipo" tick={{ fontSize: 11 }} />
@@ -235,16 +203,16 @@ export default function TelemetriaPage() {
                 </div>
               )}
 
-              <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-                <div className="px-5 py-4 border-b border-gray-100">
-                  <h3 className="text-sm font-semibold text-gray-900">Detalle por ride</h3>
+              <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+                <div className="px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+                  <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Detalle por ride</h3>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
                     <thead>
-                      <tr className="bg-gray-50 border-b border-gray-100">
+                      <tr className="bg-gray-50 dark:bg-gray-700 border-b border-gray-100 dark:border-gray-600">
                         {['Fecha','Ruta','Score','Frenadas','Aceleraciones','Curvas','Velocidad','km','min'].map((h) => (
-                          <th key={h} className="text-left px-3 py-2 font-medium text-gray-500">{h}</th>
+                          <th key={h} className="text-left px-3 py-2 font-medium text-gray-500 dark:text-gray-400">{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -253,31 +221,23 @@ export default function TelemetriaPage() {
                         const ride  = r['rides'] as Record<string, string> | null;
                         const score = Number(r['score_ride']);
                         return (
-                          <tr key={String(r['id'])} className="border-b border-gray-50 hover:bg-gray-50">
-                            <td className="px-3 py-2 text-gray-500">
-                              {new Date(String(r['generado_en'])).toLocaleDateString('es')}
-                            </td>
-                            <td className="px-3 py-2 text-gray-700 max-w-[160px] truncate">
-                              {ride?.['origen_nombre']} → {ride?.['destino_nombre']}
-                            </td>
-                            <td className="px-3 py-2">
-                              <span className={`font-bold ${SCORE_COLOR(score)}`}>{score.toFixed(0)}</span>
-                            </td>
-                            <td className="px-3 py-2 text-center">{Number(r['frenadas_bruscas'])}</td>
-                            <td className="px-3 py-2 text-center">{Number(r['aceleraciones_bruscas'])}</td>
-                            <td className="px-3 py-2 text-center">{Number(r['curvas_pronunciadas'])}</td>
-                            <td className="px-3 py-2 text-center">{Number(r['excesos_velocidad'])}</td>
-                            <td className="px-3 py-2 text-center">{Number(r['distancia_km']).toFixed(1)}</td>
-                            <td className="px-3 py-2 text-center">{Number(r['duracion_min'])}</td>
+                          <tr key={String(r['id'])} className="border-b border-gray-50 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700">
+                            <td className="px-3 py-2 text-gray-500 dark:text-gray-400">{new Date(String(r['generado_en'])).toLocaleDateString('es')}</td>
+                            <td className="px-3 py-2 text-gray-700 dark:text-gray-300 max-w-[160px] truncate">{ride?.['origen_nombre']} → {ride?.['destino_nombre']}</td>
+                            <td className="px-3 py-2"><span className={`font-bold ${SCORE_COLOR(score)}`}>{score.toFixed(0)}</span></td>
+                            <td className="px-3 py-2 text-center text-gray-700 dark:text-gray-300">{Number(r['frenadas_bruscas'])}</td>
+                            <td className="px-3 py-2 text-center text-gray-700 dark:text-gray-300">{Number(r['aceleraciones_bruscas'])}</td>
+                            <td className="px-3 py-2 text-center text-gray-700 dark:text-gray-300">{Number(r['curvas_pronunciadas'])}</td>
+                            <td className="px-3 py-2 text-center text-gray-700 dark:text-gray-300">{Number(r['excesos_velocidad'])}</td>
+                            <td className="px-3 py-2 text-center text-gray-700 dark:text-gray-300">{Number(r['distancia_km']).toFixed(1)}</td>
+                            <td className="px-3 py-2 text-center text-gray-700 dark:text-gray-300">{Number(r['duracion_min'])}</td>
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
                   {(reporte?.totalRides ?? 0) === 0 && (
-                    <p className="text-xs text-gray-400 text-center py-8">
-                      Sin datos de telemetría en este período.
-                    </p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500 text-center py-8">Sin datos de telemetría en este período.</p>
                   )}
                 </div>
               </div>

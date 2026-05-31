@@ -5,11 +5,13 @@
 // =============================================================================
 'use client';
 
-import Link                 from 'next/link';
-import { usePathname }      from 'next/navigation';
-import { useRouter }        from 'next/navigation';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { createClient }     from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
+import { ThemeToggle } from '../components/ThemeToggle';
+
 
 const supabaseClient = createClient(
   process.env['NEXT_PUBLIC_SUPABASE_URL']!,
@@ -17,13 +19,13 @@ const supabaseClient = createClient(
 );
 
 const navItems = [
-  { href: '/dashboard',           label: 'Centro de Comando', emoji: '🗺️' },
-  { href: '/dashboard/historial', label: 'Historial',         emoji: '📋' },
+  { href: '/dashboard', label: 'Centro de Comando', emoji: '🗺️' },
+  { href: '/dashboard/historial', label: 'Historial', emoji: '📋' },
 ];
 
 export function SidebarPolicia({ sosActivos = 0 }: { sosActivos?: number }) {
   const pathname = usePathname();
-  const router   = useRouter();
+  const router = useRouter();
   const [hora, setHora] = useState('');
 
   // Reloj en tiempo real — útil durante turno nocturno
@@ -64,17 +66,20 @@ export function SidebarPolicia({ sosActivos = 0 }: { sosActivos?: number }) {
           const activo = pathname === item.href || pathname.startsWith(item.href + '/');
           return (
             <Link key={item.href} href={item.href}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                activo
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${activo
                   ? 'bg-red-600 text-white'
                   : 'text-gray-400 hover:text-white hover:bg-gray-800'
-              }`}>
+                }`}>
               <span>{item.emoji}</span>
               <span>{item.label}</span>
             </Link>
           );
         })}
       </nav>
+
+      <div className="px-3 pb-2">
+        <ThemeToggle />
+      </div>
 
       {/* Footer */}
       <div className="px-3 py-4 border-t border-gray-800 space-y-1">

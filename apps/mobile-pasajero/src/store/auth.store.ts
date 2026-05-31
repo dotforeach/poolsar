@@ -1,10 +1,6 @@
 // =============================================================================
 // poolsar v0.2.2 — App Pasajero: Auth Store
-// Cambios respecto a v0.1:
-//   - login() recibe (email, password) y llama al API real
-//   - Agrega restore(), userRole, token
-//   - Storage key correcto: poolsar-pasajero-auth-storage
-//   - Sin logs con datos sensibles
+// Fix: fullName ahora viene del perfil real del API
 // =============================================================================
 import { create }           from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -66,6 +62,14 @@ export const useAuthStore = create<AuthState>()(
             res.user.userRole,
             res.user.id,
           );
+
+          // Obtener nombre real del perfil
+          let fullName = email;
+          try {
+            const perfil = await apiClient.get<Record<string, string>>('/users/me');
+            fullName = perfil['full_name'] ?? email;
+          } catch { }
+
           set({
             isAuthenticated: true,
             isLoading:       false,
@@ -74,7 +78,7 @@ export const useAuthStore = create<AuthState>()(
             user: {
               id:       res.user.id,
               email:    res.user.email,
-              fullName: res.user.email,
+              fullName,
               role:     'pasajero',
             },
           });

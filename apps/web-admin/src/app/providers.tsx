@@ -1,11 +1,9 @@
-// =============================================================================
-// poolsar v0.1.0 — web-admin: Providers (QueryClient + Supabase session)
-// apps/web-admin/src/app/providers.tsx
-// En Next.js App Router los providers del cliente van en un archivo separado
-// =============================================================================
 'use client';
-
+// =============================================================================
+// poolsar v0.2.2 — web-admin: Providers con ThemeProvider
+// =============================================================================
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ThemeProvider }                    from 'next-themes';
 import { useState }                         from 'react';
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -13,8 +11,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
     () => new QueryClient({
       defaultOptions: {
         queries: {
-          staleTime:      60_000,  // 1 minuto
-          retry:          1,
+          staleTime:            60_000,
+          retry:                1,
           refetchOnWindowFocus: false,
         },
       },
@@ -22,8 +20,15 @@ export function Providers({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <QueryClientProvider client={queryClient}>
-      {children}
-    </QueryClientProvider>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="system"
+      enableSystem
+      disableTransitionOnChange={false}
+    >
+      <QueryClientProvider client={queryClient}>
+        {children}
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }

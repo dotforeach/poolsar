@@ -1,7 +1,10 @@
+// =============================================================================
+// poolsar v0.2.2 — App Conductor: Auth Store
+// Fix: fullName ahora viene de user_metadata.full_name del JWT
+// =============================================================================
 import { create }           from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage         from '@react-native-async-storage/async-storage';
-import * as SecureStore     from 'expo-secure-store';
 import { authService, apiClient } from '../services/api.service';
 
 interface User {
@@ -44,21 +47,18 @@ export const useAuthStore = create<AuthState>()(
       restore: async () => {
         set({ isLoading: true });
         try {
-          // Limpiar todo storage al arrancar — fuerza login fresco
-          await AsyncStorage.removeItem('poolsar-conductor-auth-storage');
-          await SecureStore.deleteItemAsync('poolsar_access_token').catch(() => {});
-          await SecureStore.deleteItemAsync('poolsar_refresh_token').catch(() => {});
-          await SecureStore.deleteItemAsync('poolsar_user_role').catch(() => {});
-          await SecureStore.deleteItemAsync('poolsar_user_id').catch(() => {});
-          await SecureStore.deleteItemAsync('poolsar_public_user_id').catch(() => {});
-          set({ isLoading: false, isAuthenticated: false, user: null, token: null });
+          const token = await apiClient.getAccessToken();
+          if (!token) {
+            set({ isLoading: false, isAuthenticated: false });
+            return;
+          }
+          set({ isLoading: false, token });
         } catch {
-          set({ isLoading: false, isAuthenticated: false });
+          set({ isAuthenticated: false, isLoading: false, token: null });
         }
       },
 
       login: async (email: string, password: string) => {
-        console.log('LOGIN ATTEMPT:', JSON.stringify({ email, password }));
         set({ isLoading: true });
         try {
           const res = await authService.login(email, password);
@@ -68,6 +68,14 @@ export const useAuthStore = create<AuthState>()(
             res.user.userRole,
             res.user.id,
           );
+
+          // Obtener el nombre real desde el perfil del API
+          let fullName = email;
+          try {
+            const perfil = await apiClient.get<Record<string, string>>('/users/me');
+            fullName = perfil['full_name'] ?? email;
+          } catch { }
+
           set({
             isAuthenticated: true,
             isLoading:       false,
@@ -76,7 +84,7 @@ export const useAuthStore = create<AuthState>()(
             user: {
               id:       res.user.id,
               email:    res.user.email,
-              fullName: res.user.email,
+              fullName,
               role:     'conductor',
             },
           });

@@ -1,5 +1,77 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, -apple-system, sans-serif; }
+
+/* ============================================================
+   Variables de color — Light mode
+   ============================================================ */
+:root {
+  --bg-base:        #F1F5F9;
+  --bg-surface:     #FFFFFF;
+  --bg-elevated:    #FFFFFF;
+  --bg-muted:       #F8FAFC;
+
+  --border:         #E2E8F0;
+  --border-strong:  #CBD5E1;
+
+  --text-primary:   #0F172A;
+  --text-secondary: #1E293B;
+  --text-muted:     #64748B;
+  --text-subtle:    #94A3B8;
+
+  --header-bg:      #0F172A;
+  --header-text:    #F1F5F9;
+
+  --accent:         #1D4ED8;
+  --accent-hover:   #1E40AF;
+
+  --sos-activo:     #EF4444;
+  --sos-atendido:   #22C55E;
+  --sos-critico:    #7C3AED;
+
+  --success:        #059669;
+  --warning:        #D97706;
+  --danger:         #DC2626;
+  --info:           #2563EB;
+}
+
+/* ============================================================
+   Variables de color — Dark mode
+   ============================================================ */
+.dark {
+  --bg-base:        #0A0F1E;
+  --bg-surface:     #0F172A;
+  --bg-elevated:    #1E293B;
+  --bg-muted:       #0F172A;
+
+  --border:         #1E293B;
+  --border-strong:  #334155;
+
+  --text-primary:   #F1F5F9;
+  --text-secondary: #CBD5E1;
+  --text-muted:     #94A3B8;
+  --text-subtle:    #64748B;
+
+  --header-bg:      #020617;
+  --header-text:    #F1F5F9;
+
+  --accent:         #3B82F6;
+  --accent-hover:   #2563EB;
+
+  --sos-activo:     #F87171;
+  --sos-atendido:   #4ADE80;
+  --sos-critico:    #A78BFA;
+
+  --success:        #10B981;
+  --warning:        #F59E0B;
+  --danger:         #EF4444;
+  --info:           #60A5FA;
+}
+
+/* Transición suave */
+*, *::before, *::after {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.15s ease;
+}

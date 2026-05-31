@@ -1,9 +1,9 @@
-// =============================================================================
-// poolsar v0.1.0 — web-admin: Sidebar de navegación
-// apps/web-admin/src/components/Sidebar.tsx
-// =============================================================================
 'use client';
-
+// =============================================================================
+// poolsar v0.2.2 — web-admin: Sidebar actualizado
+// Cambios respecto a v0.1:
+//   - Sección Finanzas con Suscripciones y Pagos
+// =============================================================================
 import Link            from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
@@ -14,12 +14,25 @@ const supabase = createClient(
   process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY']!,
 );
 
-const navItems = [
-  { href: '/dashboard',                label: 'Métricas',       emoji: '📊', roles: ['administrador'] },
-  { href: '/dashboard/moderacion',     label: 'Moderación',     emoji: '📋', roles: ['moderador', 'administrador'] },
-  { href: '/dashboard/usuarios',       label: 'Usuarios',       emoji: '👥', roles: ['moderador', 'administrador'] },
-  { href: '/dashboard/organizaciones', label: 'Organizaciones', emoji: '🏢', roles: ['administrador'] },
-  { href: '/dashboard/telemetria',     label: 'Telemetría',     emoji: '🛡️', roles: ['moderador', 'administrador'] },
+interface NavItem {
+  href:    string;
+  label:   string;
+  emoji:   string;
+  roles:   string[];
+  seccion?: string;
+}
+
+const navItems: NavItem[] = [
+  // Operaciones
+  { href: '/dashboard',                label: 'Métricas',        emoji: '📊', roles: ['administrador'],              seccion: 'Operaciones' },
+  { href: '/dashboard/moderacion',     label: 'Moderación',      emoji: '📋', roles: ['moderador', 'administrador'] },
+  { href: '/dashboard/usuarios',       label: 'Usuarios',        emoji: '👥', roles: ['moderador', 'administrador'] },
+  { href: '/dashboard/telemetria',     label: 'Telemetría',      emoji: '🛡️', roles: ['moderador', 'administrador'] },
+  // Finanzas
+  { href: '/dashboard/suscripciones',  label: 'Suscripciones',   emoji: '💳', roles: ['administrador'],              seccion: 'Finanzas' },
+  { href: '/dashboard/pagos',          label: 'Pagos',           emoji: '💰', roles: ['administrador'] },
+  // Empresas
+  { href: '/dashboard/organizaciones', label: 'Organizaciones',  emoji: '🏢', roles: ['administrador'],              seccion: 'Empresas' },
 ];
 
 export function Sidebar({ userRole }: { userRole: string }) {
@@ -33,6 +46,8 @@ export function Sidebar({ userRole }: { userRole: string }) {
 
   const itemsVisibles = navItems.filter((item) => item.roles.includes(userRole));
 
+  let seccionActual = '';
+
   return (
     <aside className="w-56 min-h-screen bg-gray-900 flex flex-col">
       {/* Logo */}
@@ -42,27 +57,41 @@ export function Sidebar({ userRole }: { userRole: string }) {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 px-3 py-4 space-y-1">
+      <nav className="flex-1 px-3 py-4 space-y-0.5">
         {itemsVisibles.map((item) => {
           const activo = pathname === item.href || pathname.startsWith(item.href + '/');
+          const mostrarSeccion = item.seccion && item.seccion !== seccionActual;
+          if (mostrarSeccion) seccionActual = item.seccion!;
+
           return (
-            <Link key={item.href} href={item.href}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                activo
-                  ? 'bg-white text-gray-900'
-                  : 'text-gray-400 hover:text-white hover:bg-gray-800'
-              }`}>
-              <span>{item.emoji}</span>
-              <span>{item.label}</span>
-            </Link>
+            <div key={item.href}>
+              {mostrarSeccion && (
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider px-3 pt-4 pb-1.5">
+                  {item.seccion}
+                </p>
+              )}
+              <Link
+                href={item.href}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  activo
+                    ? 'bg-white text-gray-900'
+                    : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                }`}
+              >
+                <span>{item.emoji}</span>
+                <span>{item.label}</span>
+              </Link>
+            </div>
           );
         })}
       </nav>
 
       {/* Logout */}
       <div className="px-3 py-4 border-t border-gray-700">
-        <button onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-gray-400 hover:text-white hover:bg-gray-800 transition-colors">
+        <button
+          onClick={handleLogout}
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+        >
           <span>🚪</span>
           <span>Cerrar sesión</span>
         </button>

@@ -1,13 +1,6 @@
-// =============================================================================
-// poolsar v0.2.2 — App Pasajero: Root Layout
-// Cambios respecto a v0.1:
-//   - restore() real en lugar de setTimeout de 500ms
-//   - QueryClientProvider incluido
-// =============================================================================
 import { Stack }               from 'expo-router';
 import { useEffect, useState }  from 'react';
 import { View, ActivityIndicator } from 'react-native';
-import 'react-native-url-polyfill/auto';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import AsyncStorage            from '@react-native-async-storage/async-storage';
 import * as SecureStore        from 'expo-secure-store';
@@ -17,6 +10,7 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
 });
 
+// Limpia todo storage antes de montar el store
 async function limpiarStorage() {
   await AsyncStorage.removeItem('poolsar-pasajero-auth-storage').catch(() => {});
   await SecureStore.deleteItemAsync('poolsar_access_token').catch(() => {});
@@ -28,7 +22,7 @@ async function limpiarStorage() {
 
 export default function RootLayout() {
   const { isLoading, restore } = useAuthStore();
-  const [isReady, setIsReady]  = useState(false);
+  const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
     limpiarStorage()
@@ -38,7 +32,7 @@ export default function RootLayout() {
 
   if (!isReady || isLoading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' }}>
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
         <ActivityIndicator size="large" color="#111827" />
       </View>
     );

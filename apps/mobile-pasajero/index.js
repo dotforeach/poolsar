@@ -1,4 +1,3 @@
-// Polyfill DOMException antes de cualquier otro módulo
 if (typeof global.DOMException === 'undefined') {
   global.DOMException = class DOMException extends Error {
     constructor(message, name) {
@@ -8,4 +7,4 @@ if (typeof global.DOMException === 'undefined') {
   };
 }
 
-import 'expo-router/entry';
+require('expo-router/entry');

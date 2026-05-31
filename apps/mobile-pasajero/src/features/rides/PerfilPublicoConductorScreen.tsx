@@ -12,7 +12,7 @@ import {
 import { useQuery }          from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { apiClient }         from '../../services/api.service';
-import { colorDrivingScore, etiquetaDrivingScore } from '@poolsar/utils';
+// import { colorDrivingScore, etiquetaDrivingScore } from '@poolsar/utils';
 
 interface CalificacionRecibida {
   id:          string;
@@ -60,8 +60,8 @@ export default function PerfilPublicoConductorScreen() {
   );
 
   const c = perfil.conductores;
-  const scoreColor  = colorDrivingScore(c.driving_score);
-  const scoreLabel  = etiquetaDrivingScore(c.driving_score);
+  const scoreColor  = ((s: number) => s >= 85 ? '#059669' : s >= 70 ? '#D97706' : '#DC2626')(c.driving_score);
+  const scoreLabel  = ((s: number) => s >= 90 ? 'Excelente' : s >= 80 ? 'Muy bueno' : s >= 70 ? 'Bueno' : 'Regular')(c.driving_score);
 
   // Distribución de estrellas
   const estrellasCont = [5, 4, 3, 2, 1].map((n) => ({

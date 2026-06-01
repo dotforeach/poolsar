@@ -74,7 +74,7 @@ export default function SuscripcionesPage() {
   const subsFiltradas = (subs ?? []).filter(s => {
     if (!busqueda) return true;
     const q = busqueda.toLowerCase();
-    return s.conductores.users.full_name.toLowerCase().includes(q) || s.conductores.users.email.toLowerCase().includes(q);
+    return (s.conductores?.users?.full_name ?? '—').toLowerCase().includes(q) || (s.conductores?.users?.email ?? '—').toLowerCase().includes(q);
   });
 
   return (
@@ -144,9 +144,9 @@ export default function SuscripcionesPage() {
                   return (
                     <tr key={s.id} className="border-b border-gray-50 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700">
                       <td className="px-4 py-3">
-                        <p className="font-medium text-gray-900 dark:text-white">{s.conductores.users.full_name}</p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">{s.conductores.users.email}</p>
-                        <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">★ {Number(s.conductores.rating_promedio).toFixed(1)} · {s.conductores.rides_completados_total} rides</p>
+                        <p className="font-medium text-gray-900 dark:text-white">{s.conductores?.users?.full_name ?? '—'}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">{s.conductores?.users?.email ?? '—'}</p>
+                        <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">★ {Number(s.conductores?.rating_promedio).toFixed(1)} · {s.conductores?.rides_completados_total} rides</p>
                       </td>
                       <td className="px-4 py-3">
                         <span className={`text-xs font-semibold px-2 py-1 rounded-full ${PLAN_COLOR[s.plan_tipo]}`}>
@@ -205,7 +205,7 @@ export default function SuscripcionesPage() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 w-full max-w-sm space-y-4">
             <h2 className="text-lg font-bold text-gray-900 dark:text-white">Cambiar plan</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400">Conductor: <strong className="text-gray-900 dark:text-white">{modalSub.conductores.users.full_name}</strong></p>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Conductor: <strong className="text-gray-900 dark:text-white">{modalSub.conductores?.users?.full_name ?? '—'}</strong></p>
             <div className="space-y-2">
               {(['free', 'basico', 'pro'] as PlanTipo[]).map((plan) => (
                 <button key={plan} onClick={() => setNuevoPlan(plan)}

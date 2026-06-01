@@ -346,6 +346,7 @@ services:
       INFLUXDB_ORG:       poolsar
       INFLUXDB_BUCKET:    telemetria
       MINIO_ENDPOINT:     http://minio:9000
+      MINIO_PUBLIC_HOST: ${MINIO_PUBLIC_HOST:-192.168.0.12}
       MINIO_ACCESS_KEY:   ${MINIO_ROOT_USER:-poolsar_minio}
       MINIO_SECRET_KEY:   ${MINIO_ROOT_PASSWORD:-poolsar_minio_pass}
       RESEND_API_KEY:     ${RESEND_API_KEY:-re_placeholder}

@@ -21,6 +21,7 @@ import { ModerationModule }     from './modules/moderacion/moderacion.module';
 import { AdminModule }          from './modules/admin/admin.module';
 import { PlanesModule }         from './modules/planes/planes.module';
 import { CalificacionesModule } from './modules/calificaciones/calificaciones.module';
+import { StorageModule }       from './modules/storage/storage.module';
 
 // Config
 import { appConfig }            from './config/app.config';
@@ -81,6 +82,7 @@ import { appConfig }            from './config/app.config';
     AdminModule,
     PlanesModule,
     CalificacionesModule,
+    StorageModule,
   ],
   controllers: [HealthController],
 })

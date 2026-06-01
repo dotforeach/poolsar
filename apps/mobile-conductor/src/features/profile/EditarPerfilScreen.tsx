@@ -92,12 +92,12 @@ export default function EditarPerfilScreen() {
           style={s.input}
           value={phone}
           onChangeText={setPhone}
-          placeholder="+502 0000 0000"
+          placeholder="+507 6000 0000"
           placeholderTextColor="#9CA3AF"
           keyboardType="phone-pad"
           maxLength={20}
         />
-        <Text style={s.hint}>Usado para contacto de emergencia y notificaciones.</Text>
+        <Text style={s.hint}>Usado para contacto de emergencia, notificaciones y WhatsApp.</Text>
       </View>
 
       <View style={s.campo}>

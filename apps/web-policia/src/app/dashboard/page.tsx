@@ -26,7 +26,7 @@ function getSupabaseClient() {
   );
 }
 
-const supabase = getSupabaseClient();
+// Cliente creado lazy dentro del hook
 
 type FiltroEstado = 'activo' | 'atendido' | 'todos';
 
@@ -81,6 +81,7 @@ function useAlertasSos() {
   const [realtimeOk, setRealtimeOk] = useState(true);
   const [audioBloqueado, setAudioBloqueado] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const supabase = getSupabaseClient();
 
   const cargarAlertas = useCallback(async () => {
     const { data } = await supabase

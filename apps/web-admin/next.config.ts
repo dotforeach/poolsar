@@ -14,8 +14,8 @@
 // =============================================================================
 import type { NextConfig } from 'next';
 
-const API_URL     = process.env['NEXT_PUBLIC_API_URL']      ?? 'http://localhost:4001';
-const GOTRUE_URL  = process.env['GOTRUE_URL'] ?? 'http://localhost:9999';
+const API_URL = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:4001';
+const GOTRUE_URL = process.env['GOTRUE_URL'] ?? 'http://localhost:9999';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -23,12 +23,16 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
-        source:      '/api/v1/:path*',
+        source: '/api/v1/:path*',
         destination: `${API_URL}/api/v1/:path*`,
       },
       {
-        source:      '/auth/v1/:path*',
+        source: '/auth/v1/:path*',
         destination: `${GOTRUE_URL}/:path*`,
+      },
+      {
+        source: '/storage/:path*',
+        destination: 'http://localhost:9000/:path*',
       },
     ];
   },
@@ -38,9 +42,9 @@ const nextConfig: NextConfig = {
       {
         source: '/(.*)',
         headers: [
-          { key: 'X-Frame-Options',       value: 'DENY'                          },
-          { key: 'X-Content-Type-Options', value: 'nosniff'                      },
-          { key: 'Referrer-Policy',        value: 'strict-origin-when-cross-origin' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         ],
       },
     ];

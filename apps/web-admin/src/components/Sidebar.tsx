@@ -29,6 +29,7 @@ const navItems: NavItem[] = [
   { href: '/dashboard/suscripciones',  label: 'Suscripciones',  emoji: '💳', roles: ['administrador'],              seccion: 'Finanzas'    },
   { href: '/dashboard/pagos',          label: 'Pagos',          emoji: '💰', roles: ['administrador']               },
   { href: '/dashboard/organizaciones', label: 'Organizaciones', emoji: '🏢', roles: ['administrador'],              seccion: 'Empresas'    },
+  { href: '/dashboard/documentos', label: 'Documentos', emoji: '📄', roles: ['moderador', 'administrador'], seccion: 'Verificación' },
 ];
 
 export function Sidebar({ userRole }: { userRole: string }) {

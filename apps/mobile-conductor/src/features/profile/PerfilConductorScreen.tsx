@@ -8,25 +8,25 @@ import {
   StyleSheet, Alert, ActivityIndicator,
 } from 'react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { router }               from 'expo-router';
-import { useAuthStore }         from '../../store/auth.store';
+import { router } from 'expo-router';
+import { useAuthStore } from '../../store/auth.store';
 import { usersService, vehiclesService } from '../../services/api.service';
-import type { Vehiculo }        from '@poolsar/types';
+import type { Vehiculo } from '@poolsar/types';
 
 export default function PerfilConductorScreen() {
-  const queryClient         = useQueryClient();
-  const { logout }          = useAuthStore();
+  const queryClient = useQueryClient();
+  const { logout } = useAuthStore();
   const [seccion, setSeccion] = useState<'perfil' | 'vehiculos' | 'docs' | 'suscripcion'>('perfil');
 
   const { data: perfil, isLoading } = useQuery({
     queryKey: ['perfil'],
-    queryFn:  () => usersService.getMiPerfil(),
+    queryFn: () => usersService.getMiPerfil(),
   });
 
   const { data: vehiculos } = useQuery<Vehiculo[]>({
     queryKey: ['vehicles'],
-    queryFn:  () => vehiclesService.getVehiculos() as Promise<Vehiculo[]>,
-    enabled:  seccion === 'vehiculos',
+    queryFn: () => vehiclesService.getVehiculos() as Promise<Vehiculo[]>,
+    enabled: seccion === 'vehiculos',
   });
 
   const { mutate: toggleActivo } = useMutation({
@@ -87,11 +87,11 @@ export default function PerfilConductorScreen() {
       {/* Perfil */}
       {seccion === 'perfil' && (
         <View style={styles.section}>
-          <MenuItem label="Estado de verificación"     onPress={() => router.push('/verificacion')} />
-          <MenuItem label="Mi resumen mensual"         onPress={() => router.push('/resumen')} />
-          <MenuItem label="Editar perfil"              onPress={() => router.push('/perfil/editar')} />
-          <MenuItem label="Contactos de emergencia"    onPress={() => router.push('/perfil/contactos')} />
-          <MenuItem label="Verificación de antecedentes" onPress={() => {}} badge={conductor?.antecedentes_verificados ? '✓' : 'Pendiente'} />
+          <MenuItem label="Estado de verificación" onPress={() => router.push('/verificacion')} />
+          <MenuItem label="Mi resumen mensual" onPress={() => router.push('/resumen')} />
+          <MenuItem label="Editar perfil" onPress={() => router.push('/perfil/editar')} />
+          <MenuItem label="Contactos de emergencia" onPress={() => router.push('/perfil/contactos')} />
+          <MenuItem label="Verificación de antecedentes" onPress={() => { }} badge={conductor?.antecedentes_verificados ? '✓' : 'Pendiente'} />
           <MenuItem label="Cerrar sesión" onPress={handleLogout} danger />
         </View>
       )}
@@ -136,6 +136,7 @@ export default function PerfilConductorScreen() {
               <EstadoBadge label={doc['estado']} estado={doc['estado'] as 'aprobado' | 'pendiente' | 'rechazado'} />
             </View>
           ))}
+
         </View>
       )}
 
@@ -214,7 +215,7 @@ function MenuItem({ label, onPress, badge, danger = false }: {
 
 function EstadoBadge({ label, estado }: { label: string; estado: string }) {
   const color = estado === 'aprobado' ? '#059669' : estado === 'rechazado' ? '#DC2626' : '#D97706';
-  const bg    = estado === 'aprobado' ? '#D1FAE5' : estado === 'rechazado' ? '#FEE2E2' : '#FEF3C7';
+  const bg = estado === 'aprobado' ? '#D1FAE5' : estado === 'rechazado' ? '#FEE2E2' : '#FEF3C7';
   return (
     <View style={[styles.badge, { backgroundColor: bg }]}>
       <Text style={[styles.badgeText, { color }]}>{label}</Text>
@@ -223,88 +224,88 @@ function EstadoBadge({ label, estado }: { label: string; estado: string }) {
 }
 
 const styles = StyleSheet.create({
-  container:         { flex: 1, backgroundColor: '#F9FAFB' },
-  header:            { backgroundColor: '#111827', padding: 28, alignItems: 'center' },
+  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  header: { backgroundColor: '#111827', padding: 28, alignItems: 'center' },
   avatar: {
     width: 72, height: 72, borderRadius: 36,
     backgroundColor: '#374151', alignItems: 'center', justifyContent: 'center', marginBottom: 12,
   },
-  avatarText:        { color: '#fff', fontSize: 28, fontWeight: 'bold' },
-  nombre:            { color: '#fff', fontSize: 20, fontWeight: '700' },
-  email:             { color: '#9CA3AF', fontSize: 14, marginTop: 2 },
-  statsRow:          { flexDirection: 'row', marginTop: 16, gap: 8 },
-  stat:              { alignItems: 'center', flex: 1 },
-  statVal:           { color: '#fff', fontSize: 18, fontWeight: '700' },
-  statLabel:         { color: '#9CA3AF', fontSize: 11, marginTop: 2 },
-  statDivider:       { width: 1, backgroundColor: '#374151' },
+  avatarText: { color: '#fff', fontSize: 28, fontWeight: 'bold' },
+  nombre: { color: '#fff', fontSize: 20, fontWeight: '700' },
+  email: { color: '#9CA3AF', fontSize: 14, marginTop: 2 },
+  statsRow: { flexDirection: 'row', marginTop: 16, gap: 8 },
+  stat: { alignItems: 'center', flex: 1 },
+  statVal: { color: '#fff', fontSize: 18, fontWeight: '700' },
+  statLabel: { color: '#9CA3AF', fontSize: 11, marginTop: 2 },
+  statDivider: { width: 1, backgroundColor: '#374151' },
   tabs: {
     flexDirection: 'row', backgroundColor: '#fff',
     borderBottomWidth: 1, borderBottomColor: '#E5E7EB',
   },
-  tab:               { flex: 1, paddingVertical: 14, alignItems: 'center' },
-  tabActive:         { borderBottomWidth: 2, borderBottomColor: '#111827' },
-  tabText:           { fontSize: 20 },
-  tabTextActive:     { opacity: 1 },
-  section:           { padding: 16 },
+  tab: { flex: 1, paddingVertical: 14, alignItems: 'center' },
+  tabActive: { borderBottomWidth: 2, borderBottomColor: '#111827' },
+  tabText: { fontSize: 20 },
+  tabTextActive: { opacity: 1 },
+  section: { padding: 16 },
   menuItem: {
     backgroundColor: '#fff', padding: 16, marginBottom: 1,
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
   },
-  menuLabel:         { fontSize: 15, color: '#111827' },
-  menuDanger:        { color: '#DC2626' },
-  menuBadge:         { fontSize: 13, color: '#6B7280' },
-  menuChevron:       { fontSize: 20, color: '#D1D5DB' },
+  menuLabel: { fontSize: 15, color: '#111827' },
+  menuDanger: { color: '#DC2626' },
+  menuBadge: { fontSize: 13, color: '#6B7280' },
+  menuChevron: { fontSize: 20, color: '#D1D5DB' },
   btnAgregar: {
     backgroundColor: '#EFF6FF', borderRadius: 10, padding: 14,
     alignItems: 'center', marginBottom: 12,
   },
-  btnAgregarText:    { color: '#1D4ED8', fontWeight: '600', fontSize: 14 },
+  btnAgregarText: { color: '#1D4ED8', fontWeight: '600', fontSize: 14 },
   vehiculoCard: {
     backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10,
     borderWidth: 1, borderColor: '#E5E7EB',
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
   },
-  vehiculoInfo:      { flex: 1 },
-  vehiculoPlaca:     { fontSize: 18, fontWeight: 'bold', fontFamily: 'monospace', color: '#111827' },
+  vehiculoInfo: { flex: 1 },
+  vehiculoPlaca: { fontSize: 18, fontWeight: 'bold', fontFamily: 'monospace', color: '#111827' },
   vehiculoDescripcion: { fontSize: 13, color: '#6B7280', marginTop: 2 },
-  vehiculoEstados:   { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  vehiculoEstados: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   toggleActivo: {
     paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8,
     backgroundColor: '#F3F4F6', marginLeft: 10,
   },
-  toggleActivoOn:    { backgroundColor: '#D1FAE5' },
-  toggleActivoText:  { fontSize: 12, fontWeight: '600', color: '#374151' },
-  badge:             { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  badgeText:         { fontSize: 11, fontWeight: '600' },
+  toggleActivoOn: { backgroundColor: '#D1FAE5' },
+  toggleActivoText: { fontSize: 12, fontWeight: '600', color: '#374151' },
+  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  badgeText: { fontSize: 11, fontWeight: '600' },
   docCard: {
     backgroundColor: '#fff', borderRadius: 10, padding: 14, marginBottom: 8,
     borderWidth: 1, borderColor: '#E5E7EB',
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
   },
-  docTipo:           { fontSize: 15, fontWeight: '500', color: '#111827', textTransform: 'capitalize' },
+  docTipo: { fontSize: 15, fontWeight: '500', color: '#111827', textTransform: 'capitalize' },
   suscripcionCard: {
     backgroundColor: '#fff', borderRadius: 14, padding: 20,
     borderWidth: 1, borderColor: '#E5E7EB',
   },
   suscripcionTitulo: { fontSize: 14, color: '#6B7280', marginBottom: 4 },
-  planRow:           { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  planLabel:         { fontSize: 13, color: '#6B7280' },
-  planNombre:        { fontSize: 18, fontWeight: '800', color: '#111827' },
+  planRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  planLabel: { fontSize: 13, color: '#6B7280' },
+  planNombre: { fontSize: 18, fontWeight: '800', color: '#111827' },
   btnVerResumen: {
     backgroundColor: '#111827', borderRadius: 12,
     paddingVertical: 12, alignItems: 'center', marginTop: 12,
   },
   btnVerResumenText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   suscripcionPrecio: { fontSize: 28, fontWeight: '800', color: '#111827', marginBottom: 16 },
-  ridesProgress:     { marginBottom: 12 },
-  ridesHeader:       { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  ridesLabel:        { fontSize: 13, color: '#6B7280' },
-  ridesValor:        { fontSize: 13, fontWeight: '600', color: '#111827' },
-  ridesBarra:        { height: 8, backgroundColor: '#F3F4F6', borderRadius: 4, overflow: 'hidden' },
-  ridesRelleno:      { height: '100%', backgroundColor: '#111827', borderRadius: 4 },
-  suscripcionVence:  { fontSize: 13, color: '#6B7280' },
-  suscripcionNota:   { fontSize: 12, color: '#9CA3AF', marginTop: 6 },
-  sinSuscripcion:    { fontSize: 15, color: '#374151', textAlign: 'center', marginBottom: 16 },
+  ridesProgress: { marginBottom: 12 },
+  ridesHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  ridesLabel: { fontSize: 13, color: '#6B7280' },
+  ridesValor: { fontSize: 13, fontWeight: '600', color: '#111827' },
+  ridesBarra: { height: 8, backgroundColor: '#F3F4F6', borderRadius: 4, overflow: 'hidden' },
+  ridesRelleno: { height: '100%', backgroundColor: '#111827', borderRadius: 4 },
+  suscripcionVence: { fontSize: 13, color: '#6B7280' },
+  suscripcionNota: { fontSize: 12, color: '#9CA3AF', marginTop: 6 },
+  sinSuscripcion: { fontSize: 15, color: '#374151', textAlign: 'center', marginBottom: 16 },
   btnSuscribirse: {
     backgroundColor: '#111827', borderRadius: 12,
     padding: 16, alignItems: 'center',

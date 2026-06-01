@@ -172,10 +172,16 @@ export default function MapaSos({ alertas, alertaSeleccionada, onAlertaClick }: 
 
   useEffect(() => {
     if (!alertaSeleccionada || !mapInstance.current) return;
-    mapInstance.current.setView(
-      [Number(alertaSeleccionada.lat), Number(alertaSeleccionada.lng)], 17, { animate: true }
-    );
-    markersRef.current.get(alertaSeleccionada.id)?.openPopup();
+    const map = mapInstance.current;
+    const lat = Number(alertaSeleccionada.lat);
+    const lng = Number(alertaSeleccionada.lng);
+    if (isNaN(lat) || isNaN(lng)) return;
+    try {
+      map.setView([lat, lng], 17, { animate: true });
+      setTimeout(() => {
+        markersRef.current.get(alertaSeleccionada.id)?.openPopup();
+      }, 300);
+    } catch { }
   }, [alertaSeleccionada]);
 
   return <div ref={mapRef} style={{ width: '100%', height: '100%', minHeight: '400px' }} />;

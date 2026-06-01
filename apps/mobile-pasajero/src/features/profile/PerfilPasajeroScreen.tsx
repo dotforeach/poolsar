@@ -7,13 +7,19 @@ import {
   View, Text, ScrollView, TouchableOpacity,
   StyleSheet, Alert, ActivityIndicator,
 } from 'react-native';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useAuthStore } from '../../store/auth.store';
 import { usersService } from '../../services/api.service';
 import { AvatarUploader } from '../../components/AvatarUploader';
 
 export default function PerfilPasajeroScreen() {
+
+  const { mutate: eliminarContacto } = useMutation({
+    mutationFn: (id: string) => usersService.eliminarContacto(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['contactos'] }),
+  });
+
   const queryClient = useQueryClient();
   const { logout } = useAuthStore();
   const [seccion, setSeccion] = useState<'perfil' | 'contactos' | 'docs' | 'historial'>('perfil');
@@ -27,6 +33,7 @@ export default function PerfilPasajeroScreen() {
     queryKey: ['contactos'],
     queryFn: () => usersService.getContactos(),
     enabled: seccion === 'contactos',
+    refetchOnMount: true,
   });
 
   const handleLogout = () =>
@@ -89,30 +96,7 @@ export default function PerfilPasajeroScreen() {
       {/* Contactos de emergencia */}
       {seccion === 'contactos' && (
         <View style={styles.section}>
-          <View style={styles.infoBox}>
-            <Text style={styles.infoBoxText}>
-              🆘 Al activar el SOS, se notificará automáticamente a tu contacto principal.
-            </Text>
-          </View>
-          <TouchableOpacity style={styles.btnAgregar} onPress={() => router.push('/contactos/nuevo')}>
-            <Text style={styles.btnAgregarText}>+ Agregar contacto</Text>
-          </TouchableOpacity>
-          {(contactos ?? []).map((c: Record<string, unknown>) => (
-            <View key={String(c['id'])} style={styles.contactoCard}>
-              <View>
-                <Text style={styles.contactoNombre}>{String(c['nombre'])}</Text>
-                <Text style={styles.contactoMeta}>{String(c['relacion'])} · {String(c['telefono'])}</Text>
-              </View>
-              {c['es_principal'] && (
-                <View style={styles.principalBadge}>
-                  <Text style={styles.principalText}>Principal</Text>
-                </View>
-              )}
-            </View>
-          ))}
-          {(contactos as unknown[])?.length === 0 && (
-            <Text style={styles.emptyText}>No tienes contactos de emergencia registrados.</Text>
-          )}
+          <MenuItem label="Ver y gestionar contactos" onPress={() => router.push('/perfil/contactos')} />
         </View>
       )}
 

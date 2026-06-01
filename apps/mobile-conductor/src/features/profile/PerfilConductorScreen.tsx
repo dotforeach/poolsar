@@ -1,3 +1,4 @@
+'use client';
 // =============================================================================
 // poolsar v0.1.0 — App Conductor: Pantalla Perfil
 // Documentos KYC, vehículos, suscripción, contactos de emergencia.
@@ -12,6 +13,7 @@ import { router } from 'expo-router';
 import { useAuthStore } from '../../store/auth.store';
 import { usersService, vehiclesService } from '../../services/api.service';
 import type { Vehiculo } from '@poolsar/types';
+import { AvatarUploader } from '../../components/AvatarUploader';
 
 export default function PerfilConductorScreen() {
   const queryClient = useQueryClient();
@@ -50,9 +52,11 @@ export default function PerfilConductorScreen() {
     <ScrollView style={styles.container}>
       {/* Avatar + nombre */}
       <View style={styles.header}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{(perfil?.full_name ?? '?').charAt(0)}</Text>
-        </View>
+        <AvatarUploader
+          nombre={perfil?.full_name ?? ''}
+          avatarUrl={perfil?.avatar_url ?? null}
+          size={72}
+        />
         <Text style={styles.nombre}>{perfil?.full_name}</Text>
         <Text style={styles.email}>{perfil?.email}</Text>
         <View style={styles.statsRow}>

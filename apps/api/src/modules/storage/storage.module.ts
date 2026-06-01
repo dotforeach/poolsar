@@ -32,7 +32,12 @@ export class PresignRequestDto {
 export class StorageService {
   private readonly logger = new Logger(StorageService.name);
   private readonly client: MinioClient;
-  private readonly bucket = 'poolsar-docs';
+
+  private getBucket(tipo: string): string {
+    if (tipo === 'avatar') return 'poolsar-avatars';
+    if (tipo === 'vehiculo') return 'poolsar-vehicles';
+    return 'poolsar-docs';
+  }
 
   constructor(private readonly config: ConfigService) {
     // Cliente interno para operaciones dentro de Docker
@@ -61,8 +66,8 @@ export class StorageService {
       secretKey: this.config.get('MINIO_SECRET_KEY') ?? 'poolsar_minio_pass',
     });
 
-    const uploadUrl = await publicClient.presignedPutObject(this.bucket, key, 300);
-    const publicUrl = `http://${host}:9000/${this.bucket}/${key}`;
+    const uploadUrl = await publicClient.presignedPutObject(this.getBucket(tipo), key, 300);
+    const publicUrl = `http://${host}:9000/${this.getBucket(tipo)}/${key}`;
 
     this.logger.log(`Presigned PUT generado para ${userId} - ${key}`);
     return { uploadUrl, publicUrl, key };

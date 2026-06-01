@@ -39,10 +39,10 @@ export default function NuevoVehiculoScreen() {
       <Text style={styles.title}>Agrega tu vehículo</Text>
       <Text style={styles.subtitle}>Para publicar rides necesitas registrar tu vehículo.</Text>
 
-      <TextInput style={styles.input} placeholder="Placa *" value={placa} onChangeText={setPlaca} />
-      <TextInput style={styles.input} placeholder="Marca *" value={marca} onChangeText={setMarca} />
-      <TextInput style={styles.input} placeholder="Modelo *" value={modelo} onChangeText={setModelo} />
-      <TextInput style={styles.input} placeholder="Color *" value={color} onChangeText={setColor} />
+      <TextInput style={styles.input} placeholderTextColor="#9CA3AF" placeholder="Placa (ej: AB-123)" value={placa} onChangeText={setPlaca} />
+      <TextInput style={styles.input} placeholderTextColor="#9CA3AF" placeholder="Marca (ej: Toyota)" value={marca} onChangeText={setMarca} />
+      <TextInput style={styles.input} placeholderTextColor="#9CA3AF" placeholder="Modelo (ej: Corolla)" value={modelo} onChangeText={setModelo} />
+      <TextInput style={styles.input} placeholderTextColor="#9CA3AF" placeholder="Color (ej: Blanco)" value={color} onChangeText={setColor} />
 
       <TouchableOpacity style={styles.button} onPress={handleSave}>
         <Text style={styles.buttonText}>Agregar vehículo →</Text>

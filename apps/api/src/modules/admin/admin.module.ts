@@ -12,7 +12,7 @@ import {
   Body, Query, UseGuards,
 } from '@nestjs/common';
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService }      from '@nestjs/config';
+import { ConfigService } from '@nestjs/config';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsString } from 'class-validator';
 import { JwtAuthGuard, RolesGuard, RequireRoles, JwtPayload } from '../../common/guards/auth.guard';
@@ -23,12 +23,13 @@ type UserRole = string;
 // DTOs
 // ---------------------------------------------------------------------------
 export class CreateRolPrivilegiadoDto {
-  @IsString()              email!: string;
-  @IsEnum(['moderador', 'agente_policia', 'administrador'])
-  role!: Extract<UserRole, 'moderador' | 'agente_policia' | 'administrador'>;
-  @IsString()              fullName!: string;
+  @IsString() email!: string;
+  @IsEnum(['moderador', 'agente_policia', 'administrador', 'admin_organizacion'])
+  role!: string;
+  @IsString() fullName!: string;
   @IsOptional() @IsString() badgeNumero?: string;
   @IsOptional() @IsString() unidad?: string;
+  @IsOptional() @IsString() organizacionId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -36,14 +37,14 @@ export class CreateRolPrivilegiadoDto {
 // ---------------------------------------------------------------------------
 @Injectable()
 export class AdminService {
-  private readonly logger      = new Logger(AdminService.name);
-  private readonly supabase:   SupabaseRestClient;
+  private readonly logger = new Logger(AdminService.name);
+  private readonly supabase: SupabaseRestClient;
   private readonly supabaseAuth: ReturnType<typeof createClient>;
 
   constructor(private readonly config: ConfigService) {
-    this.supabase     = new SupabaseRestClient(this.config);
+    this.supabase = new SupabaseRestClient(this.config);
     this.supabaseAuth = createClient(
-      this.config.getOrThrow('SUPABASE_URL'),
+      this.config.getOrThrow('GOTRUE_URL'),
       this.config.getOrThrow('SERVICE_ROLE_KEY'),
     );
   }
@@ -52,7 +53,7 @@ export class AdminService {
   // Métricas generales del sistema
   // ---------------------------------------------------------------------------
   async getDashboardMetrics() {
-    const hoy       = new Date().toISOString().split('T')[0];
+    const hoy = new Date().toISOString().split('T')[0];
     const inicioMes = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
       .toISOString().split('T')[0];
 
@@ -86,9 +87,9 @@ export class AdminService {
 
     return {
       usuarios: {
-        total:              totalUsuarios.count ?? 0,
+        total: totalUsuarios.count ?? 0,
         conductoresActivos: conductoresActivos.count ?? 0,
-        pasajerosActivos:   pasajerosActivos.count ?? 0,
+        pasajerosActivos: pasajerosActivos.count ?? 0,
       },
       rides: {
         completadosHoy: ridesCompletadosHoy.count ?? 0,
@@ -96,10 +97,10 @@ export class AdminService {
       },
       finanzas: {
         suscripcionesActivas: suscripcionesActivas.count ?? 0,
-        ingresosMesUsd:       ingresosTotalMes,
+        ingresosMesUsd: ingresosTotalMes,
       },
       seguridad: {
-        sosActivadosMes:    sosActivosMes.count ?? 0,
+        sosActivadosMes: sosActivosMes.count ?? 0,
         incidentesAbiertos: incidentesAbiertos.count ?? 0,
       },
     };
@@ -113,10 +114,10 @@ export class AdminService {
     const dias: { dia: string; rides: number }[] = [];
 
     for (let i = 6; i >= 0; i--) {
-      const fecha  = new Date();
+      const fecha = new Date();
       fecha.setDate(fecha.getDate() - i);
       const inicio = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate()).toISOString();
-      const fin    = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate() + 1).toISOString();
+      const fin = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate() + 1).toISOString();
 
       const { count } = await this.supabase
         .from('rides').select('id', { count: 'exact', head: true })
@@ -125,7 +126,7 @@ export class AdminService {
         .lt('completado_en', fin);
 
       dias.push({
-        dia:   fecha.toLocaleDateString('es', { weekday: 'short' }),
+        dia: fecha.toLocaleDateString('es', { weekday: 'short' }),
         rides: count ?? 0,
       });
     }
@@ -141,11 +142,11 @@ export class AdminService {
     const meses: { mes: string; usd: number }[] = [];
 
     for (let i = 5; i >= 0; i--) {
-      const fecha     = new Date();
+      const fecha = new Date();
       fecha.setMonth(fecha.getMonth() - i);
-      const inicio    = new Date(fecha.getFullYear(), fecha.getMonth(), 1).toISOString().split('T')[0]!;
-      const finFecha  = new Date(fecha.getFullYear(), fecha.getMonth() + 1, 0);
-      const fin       = new Date(finFecha.getFullYear(), finFecha.getMonth(), finFecha.getDate() + 1)
+      const inicio = new Date(fecha.getFullYear(), fecha.getMonth(), 1).toISOString().split('T')[0]!;
+      const finFecha = new Date(fecha.getFullYear(), fecha.getMonth() + 1, 0);
+      const fin = new Date(finFecha.getFullYear(), finFecha.getMonth(), finFecha.getDate() + 1)
         .toISOString().split('T')[0]!;
 
       const { data } = await this.supabase
@@ -185,24 +186,39 @@ export class AdminService {
   // Crear rol privilegiado
   // ---------------------------------------------------------------------------
   async crearRolPrivilegiado(adminAuthId: string, dto: CreateRolPrivilegiadoDto) {
+
+    const gotrueUrl = this.config.getOrThrow('GOTRUE_URL');
+    const serviceKey = this.config.getOrThrow('SERVICE_ROLE_KEY');
     const tempPassword = `Poolsar${Math.random().toString(36).slice(-8)}!`;
 
-    const { data: authUser, error: authError } = await this.supabaseAuth.auth.admin.createUser({
-      email:          dto.email,
-      password:       tempPassword,
-      email_confirm:  true,
-      app_metadata:   { user_role: dto.role },
+    const authRes = await fetch(`${gotrueUrl}/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${serviceKey}`,
+      },
+      body: JSON.stringify({
+        email: dto.email,
+        password: tempPassword,
+        email_confirm: true,
+        app_metadata: {
+          user_role: dto.role,
+          ...(dto.organizacionId ? { organizacion_id: dto.organizacionId } : {}),
+        },
+      }),
     });
 
-    if (authError || !authUser?.user) {
-      throw new Error(authError?.message ?? 'Error creando usuario en Auth.');
+    const authUser = await authRes.json();
+    this.logger.log(`GoTrue response: ${authRes.status} ${JSON.stringify(authUser)}`);
+    if (!authRes.ok || !authUser?.id) {
+      throw new Error(authUser?.message ?? authUser?.msg ?? `GoTrue error ${authRes.status}`);
     }
 
     const { data: user } = await this.supabase.from('users').insert({
-      auth_id:        authUser.user.id,
-      email:          dto.email,
-      full_name:      dto.fullName,
-      role:           dto.role,
+      auth_id: authUser.id,
+      email: dto.email,
+      full_name: dto.fullName,
+      role: dto.role,
       account_status: 'activo',
     }).select().single();
 
@@ -210,27 +226,47 @@ export class AdminService {
 
     if (dto.role === 'agente_policia') {
       await this.supabase.from('agentes_policia').insert({
-        user_id:      user.id,
+        user_id: user.id,
         badge_numero: dto.badgeNumero ?? '',
-        unidad:       dto.unidad ?? '',
+        unidad: dto.unidad ?? '',
       });
     } else if (dto.role === 'moderador') {
       await this.supabase.from('moderadores').insert({ user_id: user.id });
     } else if (dto.role === 'administrador') {
       await this.supabase.from('administradores').insert({ user_id: user.id });
+    } else if (dto.role === 'admin_organizacion' && dto.organizacionId) {
+      // Vincular el usuario como admin de la organización
+      await this.supabase
+        .from('organizaciones')
+        .update({ admin_user_id: user.id })
+        .eq('id', dto.organizacionId);
+      // Actualizar app_metadata con organizacion_id para el JWT
+      await fetch(`${gotrueUrl}/admin/users/${authUser.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${serviceKey}`,
+        },
+        body: JSON.stringify({
+          app_metadata: {
+            user_role: 'admin_organizacion',
+            organizacion_id: dto.organizacionId,
+          },
+        }),
+      });
     }
 
     await this.supabase.from('audit_log').insert({
-      usuario_id:     user.id,
-      accion:         'crear_rol_privilegiado',
+      usuario_id: user.id,
+      accion: 'crear_rol_privilegiado',
       tabla_afectada: 'users',
-      registro_id:    user.id,
-      datos_despues:  { role: dto.role, email: dto.email },
+      registro_id: user.id,
+      datos_despues: { role: dto.role, email: dto.email },
     });
 
     return {
-      message:      `Usuario ${dto.role} creado.`,
-      userId:       user.id,
+      message: `Usuario ${dto.role} creado.`,
+      userId: user.id,
       tempPassword,
     };
   }
@@ -255,7 +291,7 @@ export class AdminService {
 @RequireRoles('administrador')
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(private readonly adminService: AdminService) { }
 
   @Get('metrics')
   @ApiOperation({ summary: 'Métricas generales del sistema' })
@@ -278,7 +314,7 @@ export class AdminController {
   @Get('audit-log')
   @ApiOperation({ summary: 'Log de auditoría' })
   auditLog(
-    @Query('page')   page:    number = 1,
+    @Query('page') page: number = 1,
     @Query('accion') accion?: string,
   ) {
     return this.adminService.getAuditLog(page, 50, accion);
@@ -309,12 +345,12 @@ import { JwtModule } from '@nestjs/jwt';
 @Module({
   imports: [
     JwtModule.registerAsync({
-      inject:     [ConfigService],
+      inject: [ConfigService],
       useFactory: (c: ConfigService) => ({ secret: c.getOrThrow('SUPABASE_JWT_SECRET') }),
     }),
   ],
   controllers: [AdminController],
-  providers:   [AdminService],
-  exports:     [AdminService],
+  providers: [AdminService],
+  exports: [AdminService],
 })
-export class AdminModule {}
+export class AdminModule { }

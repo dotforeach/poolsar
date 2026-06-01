@@ -11,12 +11,12 @@ import {
   Injectable, Logger, NotFoundException,
   BadRequestException, Module,
 } from '@nestjs/common';
-import { ConfigService }         from '@nestjs/config';
+import { ConfigService } from '@nestjs/config';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
 import { JwtAuthGuard, RolesGuard, RequireRoles, JwtPayload } from '../../common/guards/auth.guard';
-import { CurrentUser }           from '../../common/decorators/current-user.decorator';
-import { JwtModule }             from '@nestjs/jwt';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { JwtModule } from '@nestjs/jwt';
 
 // ---------------------------------------------------------------------------
 // DTOs
@@ -49,11 +49,11 @@ const PLAN_CONFIG: Record<PlanTipo, {
   precioRideExtra: number; prioridadBusqueda: boolean;
   verificacionRapida: boolean;
 }> = {
-  free:    { nombre: 'Free',    precioUsd: 0,   ridesIncluidos: 8,  precioRideExtra: 0.75, prioridadBusqueda: false, verificacionRapida: false },
-  basico:  { nombre: 'Básico',  precioUsd: 8,   ridesIncluidos: 30, precioRideExtra: 0,    prioridadBusqueda: false, verificacionRapida: true  },
-  pro:     { nombre: 'Pro',     precioUsd: 18,  ridesIncluidos: 80, precioRideExtra: 0,    prioridadBusqueda: true,  verificacionRapida: true  },
-  equipo:  { nombre: 'Equipo',  precioUsd: 60,  ridesIncluidos: 80, precioRideExtra: 0,    prioridadBusqueda: true,  verificacionRapida: true  },
-  empresa: { nombre: 'Empresa', precioUsd: 120, ridesIncluidos: 80, precioRideExtra: 0,    prioridadBusqueda: true,  verificacionRapida: true  },
+  free: { nombre: 'Free', precioUsd: 0, ridesIncluidos: 8, precioRideExtra: 0.75, prioridadBusqueda: false, verificacionRapida: false },
+  basico: { nombre: 'Básico', precioUsd: 8, ridesIncluidos: 30, precioRideExtra: 0, prioridadBusqueda: false, verificacionRapida: true },
+  pro: { nombre: 'Pro', precioUsd: 18, ridesIncluidos: 80, precioRideExtra: 0, prioridadBusqueda: true, verificacionRapida: true },
+  equipo: { nombre: 'Equipo', precioUsd: 60, ridesIncluidos: 80, precioRideExtra: 0, prioridadBusqueda: true, verificacionRapida: true },
+  empresa: { nombre: 'Empresa', precioUsd: 120, ridesIncluidos: 80, precioRideExtra: 0, prioridadBusqueda: true, verificacionRapida: true },
 };
 
 // ---------------------------------------------------------------------------
@@ -61,7 +61,7 @@ const PLAN_CONFIG: Record<PlanTipo, {
 // ---------------------------------------------------------------------------
 @Injectable()
 export class PlanesService {
-  private readonly logger   = new Logger(PlanesService.name);
+  private readonly logger = new Logger(PlanesService.name);
   private readonly supabase: SupabaseRestClient;
   private stripe: any;
 
@@ -134,9 +134,9 @@ export class PlanesService {
       throw new BadRequestException('No se puede hacer checkout para plan gratuito.');
     }
 
-    const wompiBaseUrl  = this.config.getOrThrow('WOMPI_BASE_URL');
-    const wompiPubKey   = this.config.getOrThrow('WOMPI_PUBLIC_KEY');
-    const wompiPrivKey  = this.config.getOrThrow('WOMPI_PRIVATE_KEY');
+    const wompiBaseUrl = this.config.getOrThrow('WOMPI_BASE_URL');
+    const wompiPubKey = this.config.getOrThrow('WOMPI_PUBLIC_KEY');
+    const wompiPrivKey = this.config.getOrThrow('WOMPI_PRIVATE_KEY');
 
     // 1. Obtener token de aceptación (requerido por Wompi)
     const merchantRes = await fetch(`${wompiBaseUrl}/merchants/${wompiPubKey}`);
@@ -146,7 +146,7 @@ export class PlanesService {
     if (!acceptanceToken) throw new BadRequestException('No se pudo obtener token de aceptación de Wompi.');
 
     // 2. Crear transacción en Wompi
-    const reference = `poolsar_${nuevoPlan}_${conductor?.id?.slice(0,8)}_${Date.now()}`;
+    const reference = `poolsar_${nuevoPlan}_${conductor?.id?.slice(0, 8)}_${Date.now()}`;
     const amountCents = planConfig.precioUsd * 100; // Wompi usa centavos
 
     const txRes = await fetch(`${wompiBaseUrl}/payment_links`, {
@@ -156,10 +156,10 @@ export class PlanesService {
         'Authorization': `Bearer ${wompiPrivKey}`,
       },
       body: JSON.stringify({
-        name:         `poolsar Plan ${nuevoPlan}`,
-        description:  `Suscripción mensual Plan ${nuevoPlan} — poolsar`,
-        single_use:   true,
-        currency:     'USD',
+        name: `poolsar Plan ${nuevoPlan}`,
+        description: `Suscripción mensual Plan ${nuevoPlan} — poolsar`,
+        single_use: true,
+        currency: 'USD',
         amount_in_cents: amountCents,
         redirect_url: `${this.config.get('WEB_ADMIN_URL', 'http://localhost:3010')}/planes/confirmacion?plan=${nuevoPlan}`,
         customer_data: {
@@ -175,7 +175,7 @@ export class PlanesService {
       try {
         const errData = await txRes.json() as any;
         errMsg = errData?.error?.messages?.join(', ') || errMsg;
-      } catch {}
+      } catch { }
       throw new BadRequestException(errMsg);
     }
 
@@ -242,15 +242,15 @@ export class PlanesService {
 
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object as any;
-      const meta    = session.metadata ?? {};
+      const meta = session.metadata ?? {};
       const conductorId = meta['conductor_id'];
-      const planTipo    = meta['plan_tipo'] as PlanTipo;
+      const planTipo = meta['plan_tipo'] as PlanTipo;
 
       if (!conductorId || !planTipo) return;
 
       const planCfg = PLAN_CONFIG[planTipo];
-      const hoy     = new Date();
-      const finMes  = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
+      const hoy = new Date();
+      const finMes = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
 
       // Cancelar suscripción Free actual
       await this.supabase
@@ -262,18 +262,18 @@ export class PlanesService {
 
       // Crear nueva suscripción del plan contratado
       await this.supabase.from('suscripciones').insert({
-        conductor_id:          conductorId,
-        plan_tipo:             planTipo,
-        periodo_inicio:        hoy.toISOString().split('T')[0],
-        periodo_fin:           finMes.toISOString().split('T')[0],
-        estado:                'activa',
-        rides_disponibles:     planCfg.ridesIncluidos,
-        rides_usados:          0,
-        monto:                 planCfg.precioUsd,
-        metodo_pago:           'stripe',
-        pago_estado:           'completado',
+        conductor_id: conductorId,
+        plan_tipo: planTipo,
+        periodo_inicio: hoy.toISOString().split('T')[0],
+        periodo_fin: finMes.toISOString().split('T')[0],
+        estado: 'activa',
+        rides_disponibles: planCfg.ridesIncluidos,
+        rides_usados: 0,
+        monto: planCfg.precioUsd,
+        metodo_pago: 'stripe',
+        pago_estado: 'completado',
         stripe_subscription_id: session.subscription as string,
-        renovacion_automatica:  true,
+        renovacion_automatica: true,
       });
 
       this.logger.log(`Plan ${planTipo} activado para conductor ${conductorId}`);
@@ -290,13 +290,13 @@ export class PlanesService {
     const { data, error } = await this.supabase
       .from('organizaciones')
       .insert({
-        nombre:            dto.nombre,
-        tipo:              dto.tipo,
-        contacto_nombre:   dto.contactoNombre ?? null,
-        contacto_email:    dto.contactoEmail ?? null,
+        nombre: dto.nombre,
+        tipo: dto.tipo,
+        contacto_nombre: dto.contactoNombre ?? null,
+        contacto_email: dto.contactoEmail ?? null,
         contacto_telefono: dto.contactoTelefono ?? null,
-        plan_tipo:         dto.planTipo,
-        estado:            'activa',
+        plan_tipo: dto.planTipo,
+        estado: 'activa',
       })
       .select()
       .single();
@@ -304,10 +304,10 @@ export class PlanesService {
     if (error) throw new BadRequestException('Error creando organización.');
 
     await this.supabase.from('audit_log').insert({
-      usuario_id:     admin?.id,
-      accion:         'crear_organizacion',
+      usuario_id: admin?.id,
+      accion: 'crear_organizacion',
       tabla_afectada: 'organizaciones',
-      registro_id:    data.id,
+      registro_id: data.id,
     });
 
     return data;
@@ -328,6 +328,33 @@ export class PlanesService {
       .eq('estado', 'activa')
       .order('created_at', { ascending: false });
     return data ?? [];
+  }
+
+  async getMiOrganizacion(authId: string) {
+    // Obtener el user_id público del auth_id
+    const { data: user } = await this.supabase
+      .from('users')
+      .select('id')
+      .eq('auth_id', authId)
+      .single();
+    if (!user) throw new NotFoundException('Usuario no encontrado.');
+
+    const { data } = await this.supabase
+      .from('organizaciones')
+      .select(`
+      *,
+      organizacion_conductores (
+        conductor_id,
+        conductores (
+          driving_score, rating_promedio, rides_completados_total,
+          users (full_name, email, phone, avatar_url)
+        )
+      )
+    `)
+      .eq('admin_user_id', user.id)
+      .eq('estado', 'activa')
+      .single();
+    return data;
   }
 
   async agregarConductorOrganizacion(
@@ -370,20 +397,20 @@ export class PlanesService {
       .eq('conductor_id', conductor.id)
       .eq('estado', 'activa');
 
-    const hoy    = new Date();
+    const hoy = new Date();
     const finMes = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
 
     await this.supabase.from('suscripciones').insert({
-      conductor_id:      conductor.id,
-      plan_tipo:         'pro',
-      periodo_inicio:    hoy.toISOString().split('T')[0],
-      periodo_fin:       finMes.toISOString().split('T')[0],
-      estado:            'activa',
+      conductor_id: conductor.id,
+      plan_tipo: 'pro',
+      periodo_inicio: hoy.toISOString().split('T')[0],
+      periodo_fin: finMes.toISOString().split('T')[0],
+      estado: 'activa',
       rides_disponibles: 80,
-      rides_usados:      0,
-      monto:             0,  // La org paga, el conductor no
-      metodo_pago:       'stripe',
-      pago_estado:       'completado',
+      rides_usados: 0,
+      monto: 0,  // La org paga, el conductor no
+      metodo_pago: 'stripe',
+      pago_estado: 'completado',
       renovacion_automatica: true,
     });
 
@@ -421,7 +448,7 @@ export class PlanesService {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('planes')
 export class PlanesController {
-  constructor(private readonly service: PlanesService) {}
+  constructor(private readonly service: PlanesService) { }
 
   @Get()
   @ApiOperation({ summary: 'Ver todos los planes disponibles' })
@@ -453,6 +480,14 @@ export class PlanesController {
   }
 
   // B2B — solo admin
+
+  @Get('mi-organizacion')
+  @RequireRoles('admin_organizacion')
+  @ApiOperation({ summary: 'Ver datos de mi organización' })
+  miOrganizacion(@CurrentUser() user: JwtPayload) {
+    return this.service.getMiOrganizacion(user.sub);
+  }
+
   @Get('organizaciones')
   @RequireRoles('administrador')
   @ApiOperation({ summary: 'Ver todas las organizaciones B2B' })
@@ -486,14 +521,14 @@ export class PlanesController {
 @Module({
   imports: [
     JwtModule.registerAsync({
-      inject:     [ConfigService],
+      inject: [ConfigService],
       useFactory: (c: ConfigService) => ({
         secret: c.getOrThrow('SUPABASE_JWT_SECRET'),
       }),
     }),
   ],
   controllers: [PlanesController],
-  providers:   [PlanesService],
-  exports:     [PlanesService],
+  providers: [PlanesService],
+  exports: [PlanesService],
 })
-export class PlanesModule {}
+export class PlanesModule { }

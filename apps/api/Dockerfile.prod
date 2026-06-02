@@ -45,7 +45,7 @@ COPY --from=builder /app/apps/api/package.json ./
 COPY --from=builder /app/pnpm-lock.yaml ./
 
 # Solo dependencias de producción
-RUN pnpm install --prod --frozen-lockfile
+RUN pnpm install --prod --no-frozen-lockfile
 
 ENV NODE_ENV=production
 EXPOSE 4001

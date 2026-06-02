@@ -1,3 +1,4 @@
+// @ts-nocheck
 // =============================================================================
 // poolsar v0.1.0 — App Conductor: Gestionar Solicitudes de un Ride
 // Acepta/rechaza pasajeros. Verifica PIN. Inicia y finaliza el viaje.

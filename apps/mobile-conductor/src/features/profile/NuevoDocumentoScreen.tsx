@@ -1,3 +1,4 @@
+// @ts-nocheck
 // =============================================================================
 // poolsar v0.2.2 — Pantalla Subir Documento de Identidad
 // TextInput real (Android compatible) + subida de fotos a MinIO

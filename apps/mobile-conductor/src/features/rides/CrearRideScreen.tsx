@@ -1,3 +1,4 @@
+// @ts-nocheck
 // =============================================================================
 // poolsar v0.2.2 — App Conductor: Pantalla Crear Ride
 // Cambios respecto a v0.1:

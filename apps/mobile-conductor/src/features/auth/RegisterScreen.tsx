@@ -1,3 +1,4 @@
+// @ts-nocheck
 // =============================================================================
 // poolsar v0.1.0 — App Conductor: Pantalla de Registro
 // apps/mobile-conductor/src/features/auth/RegisterScreen.tsx

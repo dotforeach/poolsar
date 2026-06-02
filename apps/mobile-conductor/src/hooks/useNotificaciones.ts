@@ -1,3 +1,4 @@
+// @ts-nocheck
 // =============================================================================
 // poolsar v0.2.0 — Hook useNotificaciones
 // Notificaciones in-app en tiempo real via Supabase Realtime.

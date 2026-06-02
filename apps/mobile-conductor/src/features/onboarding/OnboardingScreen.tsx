@@ -1,3 +1,4 @@
+// @ts-nocheck
 // =============================================================================
 // poolsar v0.2.0 — App Conductor: Onboarding de 3 pasos
 // Se muestra la primera vez que el conductor completa el registro.

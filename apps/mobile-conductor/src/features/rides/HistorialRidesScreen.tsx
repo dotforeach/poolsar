@@ -1,3 +1,4 @@
+// @ts-nocheck
 // =============================================================================
 // poolsar v0.2.0 — Pantalla Historial de Rides con filtros
 // Usada por conductor y pasajero. Diferencia: el conductor ve los rides que

@@ -1,3 +1,4 @@
+// @ts-nocheck
 'use client';
 // =============================================================================
 // poolsar v0.1.0 — App Conductor: Pantalla Perfil

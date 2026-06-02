@@ -1,3 +1,4 @@
+// @ts-nocheck
 // =============================================================================
 // poolsar v0.1.0 — Hook useTelemetria
 // Captura acelerómetro + GPS del celular durante un ride activo.

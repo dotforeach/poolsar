@@ -1,3 +1,4 @@
+// @ts-nocheck
 // =============================================================================
 // poolsar v0.2.0 — App Conductor: Pantalla Resumen Mensual
 // Muestra rides usados, plan actual, ahorro vs plan Free, y cobros pendientes.

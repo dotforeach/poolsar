@@ -12,7 +12,6 @@ COPY packages/types/package.json   ./packages/types/
 COPY packages/config/package.json  ./packages/config/
 COPY packages/utils/package.json   ./packages/utils/
 COPY apps/api/package.json         ./apps/api/
-COPY pnpm-lock.yaml                  ./
 
 RUN pnpm install --frozen-lockfile
 
@@ -42,10 +41,11 @@ WORKDIR /app
 COPY --from=builder /app/apps/api/dist        ./dist
 COPY --from=builder /app/apps/api/prisma      ./prisma
 COPY --from=builder /app/apps/api/package.json ./
-COPY --from=builder /app/pnpm-lock.yaml ./
 
-# Solo dependencias de producción
-RUN pnpm install --prod --no-frozen-lockfile
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages/types/dist  ./node_modules/@poolsar/types/dist
+COPY --from=builder /app/packages/config/dist ./node_modules/@poolsar/config/dist
+COPY --from=builder /app/packages/utils/dist  ./node_modules/@poolsar/utils/dist
 
 ENV NODE_ENV=production
 EXPOSE 4001

@@ -181,3 +181,4 @@ grafana/data/
 .env.local
 .env.*.local
 infra/docker/.env
+.next/

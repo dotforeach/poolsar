@@ -30,7 +30,7 @@ variables:
 # ---------------------------------------------------------------------------
 .only_main: &only_main
   only:
-    - main
+    - master
 
 .docker_login: &docker_login
   before_script:

@@ -8,6 +8,7 @@ variables:
   DOCKER_TLS_CERTDIR: "/certs"
   IMAGE_API: $CI_REGISTRY_IMAGE/api
   IMAGE_TAG: $CI_COMMIT_SHORT_SHA
+  SECRET_DETECTION_ENABLED: 'true'
 
 .only_master: &only_master
   only:
@@ -65,9 +66,6 @@ sast:
 include:
   - template: Security/SAST.gitlab-ci.yml
   - template: Security/Secret-Detection.gitlab-ci.yml
-
-variables:
-  SECRET_DETECTION_ENABLED: 'true'
 
 secret_detection:
   stage: test

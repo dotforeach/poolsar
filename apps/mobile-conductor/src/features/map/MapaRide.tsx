@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 // =============================================================================
 // poolsar v0.2.2 — Mapa de ride con tracking GPS
 // WebView + Leaflet (assets locales) + tiles de Maptiler (OSM-based, sin Google)

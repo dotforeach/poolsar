@@ -28,13 +28,13 @@ variables:
 # ---------------------------------------------------------------------------
 # Plantillas reutilizables
 # ---------------------------------------------------------------------------
-.only_main: &only_main
+.only_master: &only_master
   only:
     - master
 
 .docker_login: &docker_login
   before_script:
-    - docker login -u $REGISTRY_USER -p $REGISTRY_PASSWORD $CI_REGISTRY
+    - echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USER" --password-stdin $CI_REGISTRY
 
 # =============================================================================
 # STAGE 1 — TEST
@@ -60,7 +60,7 @@ lint_and_typecheck:
     - pnpm typecheck
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_BRANCH == "master"
 
 unit_tests:
   stage: test
@@ -80,7 +80,7 @@ unit_tests:
     - pnpm test
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_BRANCH == "master"
 
 sast:
   stage: test
@@ -97,7 +97,7 @@ secret_detection:
 # =============================================================================
 # STAGE 2 — BUILD
 # Construye la imagen Docker del API y la sube al GitLab Container Registry.
-# Solo corre en main.
+# Solo corre en master.
 # =============================================================================
 
 build_api:
@@ -105,10 +105,9 @@ build_api:
   image: docker:26
   services:
     - docker:26-dind
-  <<: *only_main
+  <<: *only_master
   <<: *docker_login
   script:
-    # Build multi-stage desde la raíz del monorepo (el Dockerfile.prod lo requiere)
     - |
       docker build \
         --file apps/api/Dockerfile.prod \
@@ -120,18 +119,19 @@ build_api:
     - docker push $IMAGE_API:$IMAGE_TAG
     - docker push $IMAGE_API:latest
   after_script:
+    - echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USER" --password-stdin $CI_REGISTRY
     - docker logout $CI_REGISTRY
 
 # =============================================================================
 # STAGE 3 — DEPLOY
 # Conecta al CX32 por SSH y actualiza el stack.
-# Solo corre en main, después de que build pase.
+# Solo corre en master, después de que build pase.
 # =============================================================================
 
 deploy_production:
   stage: deploy
   image: alpine:3.19
-  <<: *only_main
+  <<: *only_master
   needs:
     - job: build_api
   environment:
@@ -145,29 +145,29 @@ deploy_production:
     - ssh-keyscan -H $HETZNER_HOST >> ~/.ssh/known_hosts
   script:
     - |
-      ssh $HETZNER_USER@$HETZNER_HOST << 'ENDSSH'
+      ssh $HETZNER_USER@$HETZNER_HOST \
+        REGISTRY_USER="$REGISTRY_USER" \
+        REGISTRY_PASSWORD="$REGISTRY_PASSWORD" \
+        CI_REGISTRY="$CI_REGISTRY" \
+        IMAGE_API="$IMAGE_API" \
+        IMAGE_TAG="$IMAGE_TAG" \
+        'bash -s' << 'ENDSSH'
         set -e
 
-        # Directorio del proyecto en el servidor
         cd /opt/poolsar
 
-        # Escribir el .env actualizado desde la variable de GitLab
         echo "$DEPLOY_ENV_FILE" > infra/docker/.env
 
-        # Actualizar imagen del API desde el registry
-        docker login -u $REGISTRY_USER -p $REGISTRY_PASSWORD $CI_REGISTRY
+        echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USER" --password-stdin $CI_REGISTRY
         docker pull $IMAGE_API:latest
 
-        # Actualizar el compose para usar la imagen del registry
         export API_IMAGE=$IMAGE_API:$IMAGE_TAG
 
-        # Levantar stack — solo reinicia el API si cambió, el resto permanece
         docker compose \
           --file infra/docker/docker-compose.prod.yml \
           --env-file infra/docker/.env \
           up -d --no-deps api
 
-        # Esperar health check del API (máx 60s)
         echo "Esperando que el API responda..."
         for i in $(seq 1 12); do
           if docker exec poolsar_api_prod wget -qO- http://localhost:4001/api/v1/health > /dev/null 2>&1; then
@@ -185,11 +185,9 @@ deploy_production:
           sleep 5
         done
 
-        # Limpiar imágenes sin usar
         docker image prune -f
-
         docker logout $CI_REGISTRY
         echo "Deploy completado: $IMAGE_TAG"
-      ENDSSH
+ENDSSH
   after_script:
     - ssh-agent -k

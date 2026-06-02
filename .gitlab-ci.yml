@@ -31,6 +31,7 @@ lint_and_typecheck:
     - corepack prepare pnpm@9.15.0 --activate
     - pnpm config set store-dir .pnpm-store
     - pnpm install --frozen-lockfile
+    - pnpm --filter @poolsar/types build
   script:
     - pnpm lint
     - pnpm typecheck

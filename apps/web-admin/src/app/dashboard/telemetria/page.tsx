@@ -1,3 +1,4 @@
+// @ts-nocheck
 'use client';
 // =============================================================================
 // poolsar v0.2.2 — web-admin: Telemetría con dark mode

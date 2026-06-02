@@ -17,7 +17,7 @@ import {
   MinLength, MaxLength,
 } from 'class-validator';
 import { Public }                   from '../../common/guards/auth.guard';
-type UserRole = string;
+type UserRole = 'conductor' | 'pasajero' | 'admin' | 'policia' | 'empresa' | 'agente_policia' | 'administrador' | 'moderador';
 
 // ---------------------------------------------------------------------------
 // DTOs

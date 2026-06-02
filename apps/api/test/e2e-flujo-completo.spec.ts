@@ -184,14 +184,14 @@ describe('poolsar — Flujo E2E completo', () => {
 
   describe('Paso 4: PIN de verificación al abordar', () => {
     it('PIN correcto confirma el abordaje del pasajero', () => {
-      const pinRide     = '4827';
+      const pinRide: string = '4827';
       const pinIngresado = '4827';
       const pinCorrecto = pinRide === pinIngresado;
       expect(pinCorrecto).toBe(true);
     });
 
     it('PIN incorrecto rechaza el abordaje', () => {
-      const pinRide     = '4827';
+      const pinRide: string = '4827';
       const pinIngresado = '1234';
       const pinCorrecto = pinRide === pinIngresado;
       expect(pinCorrecto).toBe(false);

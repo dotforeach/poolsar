@@ -1,33 +1,14 @@
-# =============================================================================
-# poolsar — GitLab CI/CD Pipeline
-# 3 stages: test → build → deploy
-#
-# Variables requeridas en GitLab (Settings > CI/CD > Variables):
-#   HETZNER_SSH_KEY       → clave privada SSH para acceder al CX32 (Protected, Masked)
-#   HETZNER_HOST          → IP pública del CX32 (ej: 65.21.xxx.xxx)
-#   HETZNER_USER          → usuario SSH (ej: root o deploy)
-#   REGISTRY_USER         → usuario de GitLab Container Registry
-#   REGISTRY_PASSWORD     → token de acceso al registry (Protected, Masked)
-#   DEPLOY_ENV_FILE       → contenido completo del .env de producción (Protected, Masked)
-# =============================================================================
-
 stages:
   - test
   - build
   - deploy
 
-# ---------------------------------------------------------------------------
-# Variables globales
-# ---------------------------------------------------------------------------
 variables:
   DOCKER_DRIVER: overlay2
   DOCKER_TLS_CERTDIR: "/certs"
   IMAGE_API: $CI_REGISTRY_IMAGE/api
   IMAGE_TAG: $CI_COMMIT_SHORT_SHA
 
-# ---------------------------------------------------------------------------
-# Plantillas reutilizables
-# ---------------------------------------------------------------------------
 .only_master: &only_master
   only:
     - master
@@ -35,11 +16,6 @@ variables:
 .docker_login: &docker_login
   before_script:
     - echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USER" --password-stdin $CI_REGISTRY
-
-# =============================================================================
-# STAGE 1 — TEST
-# Lint, typecheck y detección de secretos. Corre en todo push y MR.
-# =============================================================================
 
 lint_and_typecheck:
   stage: test
@@ -84,6 +60,7 @@ unit_tests:
 
 sast:
   stage: test
+
 include:
   - template: Security/SAST.gitlab-ci.yml
   - template: Security/Secret-Detection.gitlab-ci.yml
@@ -94,12 +71,6 @@ variables:
 secret_detection:
   stage: test
 
-# =============================================================================
-# STAGE 2 — BUILD
-# Construye la imagen Docker del API y la sube al GitLab Container Registry.
-# Solo corre en master.
-# =============================================================================
-
 build_api:
   stage: build
   image: docker:26
@@ -108,25 +79,11 @@ build_api:
   <<: *only_master
   <<: *docker_login
   script:
-    - |
-      docker build \
-        --file apps/api/Dockerfile.prod \
-        --tag $IMAGE_API:$IMAGE_TAG \
-        --tag $IMAGE_API:latest \
-        --cache-from $IMAGE_API:latest \
-        --build-arg BUILDKIT_INLINE_CACHE=1 \
-        .
+    - docker build --file apps/api/Dockerfile.prod --tag $IMAGE_API:$IMAGE_TAG --tag $IMAGE_API:latest --cache-from $IMAGE_API:latest --build-arg BUILDKIT_INLINE_CACHE=1 .
     - docker push $IMAGE_API:$IMAGE_TAG
     - docker push $IMAGE_API:latest
   after_script:
-    - echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USER" --password-stdin $CI_REGISTRY
     - docker logout $CI_REGISTRY
-
-# =============================================================================
-# STAGE 3 — DEPLOY
-# Conecta al CX32 por SSH y actualiza el stack.
-# Solo corre en master, después de que build pase.
-# =============================================================================
 
 deploy_production:
   stage: deploy
@@ -144,50 +101,8 @@ deploy_production:
     - mkdir -p ~/.ssh && chmod 700 ~/.ssh
     - ssh-keyscan -H $HETZNER_HOST >> ~/.ssh/known_hosts
   script:
-    - |
-      ssh $HETZNER_USER@$HETZNER_HOST \
-        REGISTRY_USER="$REGISTRY_USER" \
-        REGISTRY_PASSWORD="$REGISTRY_PASSWORD" \
-        CI_REGISTRY="$CI_REGISTRY" \
-        IMAGE_API="$IMAGE_API" \
-        IMAGE_TAG="$IMAGE_TAG" \
-        'bash -s' << 'ENDSSH'
-        set -e
-
-        cd /opt/poolsar
-
-        echo "$DEPLOY_ENV_FILE" > infra/docker/.env
-
-        echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USER" --password-stdin $CI_REGISTRY
-        docker pull $IMAGE_API:latest
-
-        export API_IMAGE=$IMAGE_API:$IMAGE_TAG
-
-        docker compose \
-          --file infra/docker/docker-compose.prod.yml \
-          --env-file infra/docker/.env \
-          up -d --no-deps api
-
-        echo "Esperando que el API responda..."
-        for i in $(seq 1 12); do
-          if docker exec poolsar_api_prod wget -qO- http://localhost:4001/api/v1/health > /dev/null 2>&1; then
-            echo "API saludable."
-            break
-          fi
-          if [ $i -eq 12 ]; then
-            echo "Health check falló — revirtiendo..."
-            docker compose \
-              --file infra/docker/docker-compose.prod.yml \
-              --env-file infra/docker/.env \
-              up -d --no-deps --pull never api
-            exit 1
-          fi
-          sleep 5
-        done
-
-        docker image prune -f
-        docker logout $CI_REGISTRY
-        echo "Deploy completado: $IMAGE_TAG"
-ENDSSH
+    - chmod +x ./infra/scripts/deploy.sh
+    - scp ./infra/scripts/deploy.sh $HETZNER_USER@$HETZNER_HOST:/tmp/deploy.sh
+    - ssh $HETZNER_USER@$HETZNER_HOST "REGISTRY_USER=$REGISTRY_USER REGISTRY_PASSWORD=$REGISTRY_PASSWORD CI_REGISTRY=$CI_REGISTRY IMAGE_API=$IMAGE_API IMAGE_TAG=$IMAGE_TAG bash /tmp/deploy.sh"
   after_script:
     - ssh-agent -k

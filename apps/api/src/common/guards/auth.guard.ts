@@ -11,7 +11,7 @@ import { Reflector }    from '@nestjs/core';
 import { JwtService }   from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 
-type UserRole = 'conductor' | 'pasajero' | 'admin' | 'policia' | 'empresa' | 'agente_policia' | 'administrador' | 'moderador';
+type UserRole = 'conductor' | 'pasajero' | 'admin' | 'policia' | 'empresa' | 'agente_policia' | 'administrador' | 'moderador' | 'admin_organizacion';
 
 
 

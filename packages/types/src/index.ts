@@ -85,3 +85,32 @@ export interface Calificacion {
   comentario?: string;
   createdAt: string;
 }
+
+export type SosPriority = 'baja' | 'media' | 'alta' | 'critica';
+export type SosStatus = 'activo' | 'atendido' | 'falsa_alarma' | 'cerrado';
+
+export interface SosAlerta {
+  id: string;
+  activadoPor: string;
+  activadoPorRol: string;
+  rideId: string | null;
+  lat: number;
+  lng: number;
+  direccionAproximada: string | null;
+  prioridad: SosPriority;
+  estado: SosStatus;
+  afectadoNombre: string;
+  afectadoTelefono: string | null;
+  afectadoFotoUrl: string | null;
+  vehiculoPlaca: string | null;
+  vehiculoMarca: string | null;
+  vehiculoModelo: string | null;
+  vehiculoColor: string | null;
+  atendidoPor: string | null;
+  atendidoEn: string | null;
+  notasAtencion: string | null;
+  activadoEn: string;
+  cerradoEn: string | null;
+  contactoNotificado: boolean;
+  smsEnviado: boolean;
+}

@@ -16,6 +16,9 @@ COPY pnpm-lock.yaml                  ./
 
 RUN pnpm install --frozen-lockfile
 
+COPY packages/types/tsconfig.json  ./packages/types/
+COPY packages/config/tsconfig.json ./packages/config/
+COPY packages/utils/tsconfig.json  ./packages/utils/
 COPY packages/types/src  ./packages/types/src
 COPY packages/config/src ./packages/config/src
 COPY packages/utils/src  ./packages/utils/src

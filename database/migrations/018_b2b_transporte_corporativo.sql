@@ -636,3 +636,16 @@ COMMENT ON TABLE public.facturas IS
 COMMENT ON TABLE public.empresas IS
   'v0.3.0 — Pivot B2B. El diferenciador vs Uber for Business es la '
   'facturación electrónica local con RUC/DV y pago por ACH a 30 días.';
+-- ---------------------------------------------------------------------------
+-- 15. GRANTs para PostgREST
+-- Sin estos, service_role no puede acceder a las tablas via PostgREST
+-- ---------------------------------------------------------------------------
+GRANT ALL ON public.empresas          TO service_role, authenticated;
+GRANT ALL ON public.contratos_empresa TO service_role, authenticated;
+GRANT ALL ON public.empleados_empresa TO service_role, authenticated;
+GRANT ALL ON public.rutas_fijas       TO service_role, authenticated;
+GRANT ALL ON public.paradas_ruta      TO service_role, authenticated;
+GRANT ALL ON public.programacion_ruta TO service_role, authenticated;
+GRANT ALL ON public.facturas          TO service_role, authenticated;
+GRANT ALL ON public.items_factura     TO service_role, authenticated;
+GRANT USAGE ON SEQUENCE public.seq_numero_factura TO service_role, authenticated;

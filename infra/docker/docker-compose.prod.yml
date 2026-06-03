@@ -135,9 +135,13 @@ services:
       PORT:                4001
       DATABASE_URL:        postgresql://postgres:${POSTGRES_PASSWORD}@supabase-db:5432/${POSTGRES_DB:-poolsar}
       REDIS_URL:           redis://:${VALKEY_PASSWORD}@valkey:6379
-      SUPABASE_URL:        http://supabase-db:3000
+      SUPABASE_URL:        http://supabase-rest:3000
+      SUPABASE_REST_URL:   http://supabase-rest:3000
+      GOTRUE_URL:          http://supabase-auth:9999
       SUPABASE_JWT_SECRET: ${JWT_SECRET}
       SERVICE_ROLE_KEY:    ${SERVICE_ROLE_KEY}
+      ANON_KEY:            ${ANON_KEY}
+      CORS_ORIGINS:        ${CORS_ORIGINS}
       INFLUXDB_URL:        http://influxdb:8086
       INFLUXDB_TOKEN:      ${INFLUXDB_TOKEN}
       INFLUXDB_ORG:        poolsar
@@ -145,8 +149,9 @@ services:
       MINIO_ENDPOINT:      http://minio:9000
       MINIO_ACCESS_KEY:    ${MINIO_ROOT_USER}
       MINIO_SECRET_KEY:    ${MINIO_ROOT_PASSWORD}
-      STRIPE_SECRET_KEY:   ${STRIPE_SECRET_KEY}
-      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+      MINIO_PUBLIC_HOST:   ${MINIO_PUBLIC_HOST}
+      NTFY_URL:            http://ntfy:80
+      RESEND_API_KEY:      ${RESEND_API_KEY}
       RESEND_API_KEY:      ${RESEND_API_KEY}
       NTFY_URL:            http://ntfy:80
       CORS_ORIGINS:        https://${DOMAIN}

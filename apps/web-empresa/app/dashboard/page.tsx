@@ -1,4 +1,5 @@
 'use client';
+import { useEmpresa }          from '@/lib/empresaContext';
 // =============================================================================
 // poolsar web-empresa — Dashboard principal B2B v0.3.0
 // Panel RRHH: resumen de empresa, rutas activas, empleados, facturas pendientes
@@ -34,6 +35,7 @@ export default function DashboardPage() {
     const [facturas, setFacturas] = useState<any[]>([]);
     const [resumen, setResumen] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+  const { setNombre } = useEmpresa();
 
     console.log('API URL:', process.env['NEXT_PUBLIC_API_URL']);
     useEffect(() => {
@@ -41,6 +43,7 @@ export default function DashboardPage() {
             try {
                 const emp = await fetchApi<any>('/empresas/mi-empresa');
                 setEmpresa(emp);
+        setNombre(emp.razon_social ?? '');
 
                 const [r, e, f] = await Promise.all([
                     fetchApi<any[]>(`/empresas/${emp.id}/rutas`),

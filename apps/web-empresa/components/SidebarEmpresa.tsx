@@ -1,4 +1,5 @@
 'use client';
+import { useEmpresa } from '@/lib/empresaContext';
 // =============================================================================
 // poolsar web-empresa — SidebarEmpresa v0.3.0
 // Navegación B2B: panel RRHH, empleados, rutas, facturas
@@ -22,6 +23,8 @@ const NAV = [
 ];
 
 export function SidebarEmpresa({ orgNombre, orgId }: { orgNombre: string; orgId: string }) {
+  const { nombre } = useEmpresa();
+  const displayNombre = nombre || orgNombre;
   const pathname = usePathname();
   const router = useRouter();
 
@@ -48,7 +51,7 @@ export function SidebarEmpresa({ orgNombre, orgId }: { orgNombre: string; orgId:
           <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.25)', fontWeight: 400, marginLeft: '6px' }}>empresas</span>
         </p>
         <p style={{ fontSize: '11px', color: 'rgba(255,255,255,0.35)', marginTop: '6px', margin: '6px 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {orgNombre}
+          {displayNombre}
         </p>
       </div>
 

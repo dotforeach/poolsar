@@ -1,4 +1,5 @@
 import { SupabaseRestClient } from '../../common/supabase-rest.client';
+import { EFacturaService } from '../facturacion/efactura.service';
 // =============================================================================
 // poolsar v0.3.0 — Módulo Empresas
 // Gestión de clientes B2B: empresas, contratos, empleados, rutas y facturas.
@@ -622,7 +623,63 @@ export class EmpresasService {
         return data;
     }
 
-    async getResumenUso(empresaId: string, periodoInicio: string, periodoFin: string) {
+    async emitirFacturaDGI(facturaId: string) {
+    // Obtener factura con items
+    const { data: factura, error } = await this.supabase
+      .from('facturas')
+      .select('*, items_factura(*)')
+      .eq('id', facturaId)
+      .single();
+
+    if (error || !factura) throw new NotFoundException('Factura no encontrada.');
+    if ((factura as any).estado !== 'borrador')
+      throw new BadRequestException('Solo se pueden emitir facturas en estado borrador.');
+
+    const efactura = new EFacturaService(this.config);
+    const request  = efactura.buildRequestFromFactura(factura);
+    const response = await efactura.emitirFactura(request);
+
+    // Actualizar factura con datos de DGI
+    const { data: updated } = await this.supabase
+      .from('facturas')
+      .update({
+        estado:            'emitida',
+        numero_control_dgi: response.numeroControl,
+        cufe:              response.cufe,
+        numero_factura:    response.numeroDocumento,
+        fecha_emision:     response.fechaAutorizacion,
+        pdf_url:           response.pdfUrl,
+      })
+      .eq('id', facturaId)
+      .select()
+      .single();
+
+    this.logger.log(
+      `Factura ${response.numeroDocumento} emitida — CUFE: ${response.cufe} — DGI: ${response.estadoDgi}`
+    );
+
+    return { ...updated, efactura: response };
+  }
+
+  async anularFacturaDGI(facturaId: string, motivo: string) {
+    const { data: factura, error } = await this.supabase
+      .from('facturas').select('cufe, estado').eq('id', facturaId).single();
+
+    if (error || !factura) throw new NotFoundException('Factura no encontrada.');
+    if ((factura as any).estado !== 'emitida')
+      throw new BadRequestException('Solo se pueden anular facturas emitidas.');
+    if (!(factura as any).cufe)
+      throw new BadRequestException('La factura no tiene CUFE — no fue emitida ante la DGI.');
+
+    const efactura = new EFacturaService(this.config);
+    const response = await efactura.anularFactura((factura as any).cufe, motivo);
+
+    await this.supabase.from('facturas').update({ estado: 'anulada' }).eq('id', facturaId);
+
+    return response;
+  }
+
+  async getResumenUso(empresaId: string, periodoInicio: string, periodoFin: string) {
         const { data, error } = await this.supabase.rpc('fn_resumen_uso_empresa', {
             p_empresa_id: empresaId,
             p_periodo_inicio: periodoInicio,
@@ -794,7 +851,26 @@ export class EmpresasController {
 
     // ── Reportes ──────────────────────────────────────────────────────────────
 
-    @Get(':id/resumen-uso')
+    @Post('facturas/:facturaId/emitir-dgi')
+  @HttpCode(HttpStatus.OK)
+  @RequireRoles('administrador')
+  @ApiOperation({ summary: 'Emitir factura ante la DGI via eFactura PTY' })
+  emitirDGI(@Param('facturaId') facturaId: string) {
+    return this.empresasService.emitirFacturaDGI(facturaId);
+  }
+
+  @Post('facturas/:facturaId/anular-dgi')
+  @HttpCode(HttpStatus.OK)
+  @RequireRoles('administrador')
+  @ApiOperation({ summary: 'Anular factura ante la DGI via eFactura PTY' })
+  anularDGI(
+    @Param('facturaId') facturaId: string,
+    @Body() body: { motivo: string },
+  ) {
+    return this.empresasService.anularFacturaDGI(facturaId, body.motivo);
+  }
+
+  @Get(':id/resumen-uso')
     @RequireRoles('administrador', 'empresa')
     @ApiOperation({ summary: 'Resumen de uso mensual (métricas para RRHH y facturación)' })
     getResumenUso(

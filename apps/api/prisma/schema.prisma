@@ -154,6 +154,7 @@ model User {
   incidentesReportados  Incidente[]     @relation("reportado_por")
   sosActivados          SosAlerta[]     @relation("activado_por")
   auditLogs             AuditLog[]
+  empleadosEmpresa      EmpleadoEmpresa[]
 
   @@map("users")
 }
@@ -180,6 +181,7 @@ model Conductor {
   vehiculos     Vehiculo[]
   suscripciones Suscripcion[]
   rides         Ride[]
+  rutasFijas    RutaFija[]
   telemetriaEventos TelemetriaEvento[]
   telemetriaResumenes TelemetriaResumenRide[]
   pagos         Pago[]
@@ -311,6 +313,7 @@ model Vehiculo {
 
   conductor Conductor @relation(fields: [conductorId], references: [id], onDelete: Cascade)
   rides     Ride[]
+  rutasFijas RutaFija[]
 
   @@map("vehiculos")
 }

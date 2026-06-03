@@ -14,6 +14,104 @@ const ESTADO_CONFIG: Record<string, { bg: string; c: string; label: string }> = 
     vencida: { bg: '#FEE2E2', c: '#991B1B', label: 'Vencida' },
 };
 
+function descargarFacturaPDF(f: any) {
+  const items = (f.items_factura ?? []).map((item: any) =>
+    `<tr>
+      <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0">${item.descripcion}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:right">${Number(item.cantidad).toFixed(2)}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:right">$${Number(item.precio_unitario).toFixed(2)}</td>
+      <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:right">$${Number(item.subtotal).toFixed(2)}</td>
+    </tr>`
+  ).join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"><title>Factura ${f.numero_factura ?? 'Borrador'}</title>
+<style>
+  body { font-family: Arial, sans-serif; font-size: 13px; color: #111; margin: 0; padding: 40px; }
+  .header { display: flex; justify-content: space-between; margin-bottom: 32px; }
+  .logo { font-size: 22px; font-weight: 800; }
+  .logo span { color: #DC2626; }
+  .badge { background: #111; color: #fff; padding: 4px 12px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .section { margin-bottom: 24px; }
+  .label { font-size: 11px; color: #9CA3AF; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #F9FAFB; padding: 10px 12px; text-align: left; font-size: 11px; color: #6B7280; text-transform: uppercase; }
+  th:last-child, td:last-child { text-align: right; }
+  .totals { margin-top: 16px; }
+  .total-row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 13px; color: #6B7280; }
+  .total-final { font-weight: 700; font-size: 16px; color: #111; border-top: 2px solid #111; padding-top: 8px; margin-top: 4px; }
+  .footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid #E5E7EB; font-size: 11px; color: #9CA3AF; text-align: center; }
+</style></head>
+<body>
+<div class="header">
+  <div>
+    <div class="logo">pool<span>sar</span></div>
+    <div style="font-size:11px;color:#9CA3AF;margin-top:4px">Plataforma de transporte corporativo</div>
+    <div style="font-size:11px;color:#9CA3AF">empresas@poolsar.pa</div>
+  </div>
+  <div style="text-align:right">
+    <div class="badge">${f.estado?.toUpperCase()}</div>
+    <div style="font-size:20px;font-weight:700;margin-top:8px">${f.numero_factura ?? 'BORRADOR'}</div>
+    <div style="font-size:12px;color:#6B7280">Emitida: ${f.fecha_emision?.slice(0,10) ?? '—'}</div>
+    <div style="font-size:12px;color:#6B7280">Vence: ${f.fecha_vencimiento?.slice(0,10) ?? '—'}</div>
+  </div>
+</div>
+
+<div style="display:flex;gap:40px;margin-bottom:24px">
+  <div class="section" style="flex:1">
+    <div class="label">Emisor</div>
+    <div style="font-weight:600">poolsar S.A.</div>
+    <div style="color:#6B7280">Ciudad de Panamá, Panamá</div>
+  </div>
+  <div class="section" style="flex:1">
+    <div class="label">Receptor</div>
+    <div style="font-weight:600">${f.receptor_razon_social}</div>
+    <div style="color:#6B7280">RUC ${f.receptor_ruc}-${f.receptor_dv}</div>
+    <div style="color:#6B7280">${f.receptor_email}</div>
+    <div style="color:#6B7280">${f.receptor_direccion}</div>
+    ${f.numero_orden_compra ? `<div style="color:#6B7280;margin-top:4px">OC: ${f.numero_orden_compra}</div>` : ''}
+  </div>
+  <div class="section">
+    <div class="label">Período</div>
+    <div style="font-weight:600">${f.periodo_inicio?.slice(0,7)}</div>
+    <div style="color:#6B7280">${f.periodo_inicio?.slice(0,10)} al ${f.periodo_fin?.slice(0,10)}</div>
+  </div>
+</div>
+
+<table>
+  <thead><tr>
+    <th>Descripción</th>
+    <th style="text-align:right">Cant.</th>
+    <th style="text-align:right">P. Unitario</th>
+    <th style="text-align:right">Subtotal</th>
+  </tr></thead>
+  <tbody>${items}</tbody>
+</table>
+
+<div class="totals">
+  <div class="total-row"><span>Subtotal</span><span>$${Number(f.subtotal).toFixed(2)}</span></div>
+  <div class="total-row"><span>ITBMS (7%)</span><span>$${Number(f.itbms).toFixed(2)}</span></div>
+  <div class="total-row total-final"><span>TOTAL USD</span><span>$${Number(f.total).toFixed(2)}</span></div>
+</div>
+
+${f.referencia_pago ? `<div style="margin-top:20px;padding:12px;background:#D1FAE5;border-radius:8px;font-size:12px;color:#065F46"><strong>Pago recibido</strong> · Ref: ${f.referencia_pago}${f.banco_origen ? ' · ' + f.banco_origen : ''}</div>` : ''}
+
+<div class="footer">
+  Este documento es generado por poolsar · Plataforma de transporte corporativo en Panamá<br>
+  Para consultas: empresas@poolsar.pa
+</div>
+</body></html>`;
+
+  const blob = new Blob([html], { type: 'text/html' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = `${f.numero_factura ?? 'factura'}.html`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function FacturasPage() {
     const [empresa, setEmpresa] = useState<any>(null);
     const [facturas, setFacturas] = useState<any[]>([]);
@@ -126,7 +224,11 @@ export default function FacturasPage() {
                             <p style={{ fontSize: '14px', fontWeight: 600, color: '#111', margin: 0 }}>
                                 {seleccionada.numero_factura ?? 'Borrador'}
                             </p>
-                            <button onClick={() => setSelec(null)} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '16px', color: '#9CA3AF' }}>✕</button>
+                            <button onClick={() => descargarFacturaPDF(seleccionada)}
+                style={{ fontSize: '12px', padding: '4px 10px', background: '#111', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
+                ↓ PDF
+              </button>
+              <button onClick={() => setSelec(null)} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '16px', color: '#9CA3AF' }}>✕</button>
                         </div>
 
                         <div style={{ padding: '16px 20px' }}>

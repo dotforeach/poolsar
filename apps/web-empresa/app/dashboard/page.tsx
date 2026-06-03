@@ -91,15 +91,23 @@ export default function DashboardPage() {
 
             {/* Stats */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px', marginBottom: '28px' }}>
-                <StatCard label="Empleados activos" valor={empleados.length} color="#111827" />
-                <StatCard label="Rutas activas" valor={rutas.length} color="#2563EB" />
-                <StatCard label="Viajes este mes" valor={resumen?.total_ejecuciones ?? 0} color="#059669" />
+                <a href="/dashboard/empleados" style={{ textDecoration: 'none' }}>
+                  <StatCard label="Empleados activos" valor={empleados.length} color="#111827" sub="ver todos →" />
+                </a>
+                <a href="/dashboard/rutas" style={{ textDecoration: 'none' }}>
+                  <StatCard label="Rutas activas" valor={rutas.length} color="#2563EB" sub="ver todas →" />
+                </a>
+                <a href="/dashboard/rutas" style={{ textDecoration: 'none' }}>
+                  <StatCard label="Viajes este mes" valor={resumen?.total_ejecuciones ?? 0} color="#059669" sub="ver programación →" />
+                </a>
+                <a href="/dashboard/facturas" style={{ textDecoration: 'none' }}>
                 <StatCard
                     label="Facturas pendientes"
                     valor={facturasPendientes.length}
                     color={facturasPendientes.length > 0 ? '#D97706' : '#059669'}
                     sub={facturasPendientes.length > 0 ? 'requieren atención' : 'al día'}
                 />
+                </a>
             </div>
 
             {/* Cumplimiento */}

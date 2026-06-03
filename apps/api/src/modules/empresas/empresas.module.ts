@@ -115,8 +115,8 @@ export class CreateContratoDto {
     @IsOptional() @IsInt() @Min(1)
     maxRutas?: number;
 
-  @IsOptional() @IsInt() @Min(1)
-  ridesIncluidosMes?: number;
+    @IsOptional() @IsInt() @Min(1)
+    ridesIncluidosMes?: number;
 
     @IsOptional() @IsString()
     numeroOrdenCompra?: string;
@@ -324,7 +324,6 @@ export class EmpresasService {
     }
 
     async getEmpresaPorAuthId(authId: string) {
-        // El admin de empresa (rol 'empresa') ve los datos de su propia empresa
         const { data: user, error: userErr } = await this.supabase
             .from('users')
             .select('id')
@@ -332,14 +331,15 @@ export class EmpresasService {
             .single();
         if (userErr || !user) throw new NotFoundException('Usuario no encontrado.');
 
-        const { data, error } = await this.supabase
+        const { data: empleado, error: empErr } = await this.supabase
             .from('empleados_empresa')
-            .select('empresa_id, empresas(*)')
-            .eq('user_id', user.id)
+            .select('empresa_id')
+            .eq('user_id', (user as any).id)
             .eq('activo', true)
             .single();
-        if (error || !data) throw new NotFoundException('No perteneces a ninguna empresa.');
-        return (data as any).empresas;
+        if (empErr || !empleado) throw new NotFoundException('No perteneces a ninguna empresa.');
+
+        return this.getEmpresa((empleado as any).empresa_id);
     }
 
     async actualizarEmpresa(id: string, dto: UpdateEmpresaDto) {

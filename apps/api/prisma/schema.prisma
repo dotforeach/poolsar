@@ -644,3 +644,253 @@ model AuditLog {
 
   @@map("audit_log")
 }
+
+// ---------------------------------------------------------------------------
+// B2B — Transporte Corporativo (migration 018)
+// ---------------------------------------------------------------------------
+
+enum MetodoPagoEmpresa {
+  ach
+  transferencia
+  cheque
+  tarjeta_credito
+
+  @@map("metodo_pago_empresa")
+}
+
+enum EstadoFactura {
+  borrador
+  emitida
+  anulada
+  pagada
+  vencida
+
+  @@map("estado_factura")
+}
+
+enum TipoContrato {
+  mensual
+  trimestral
+  anual
+  piloto
+
+  @@map("tipo_contrato")
+}
+
+enum EstadoRuta {
+  activa
+  pausada
+  finalizada
+
+  @@map("estado_ruta")
+}
+
+model Empresa {
+  id                   String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  razonSocial          String    @map("razon_social")
+  nombreComercial      String?   @map("nombre_comercial")
+  ruc                  String    @unique
+  dv                   String
+  tipoContribuyente    String    @default("juridico") @map("tipo_contribuyente")
+  emailFacturacion     String    @map("email_facturacion")
+  emailOperaciones     String?   @map("email_operaciones")
+  telefono             String?
+  direccionFiscal      String    @map("direccion_fiscal")
+  banco                String?
+  cuentaBancaria       String?   @map("cuenta_bancaria")
+  tipoCuenta           String?   @map("tipo_cuenta")
+  metodoPago           MetodoPagoEmpresa @default(ach) @map("metodo_pago")
+  diasCredito          Int       @default(30) @map("dias_credito")
+  requiereOrdenCompra  Boolean   @default(true) @map("requiere_orden_compra")
+  activa               Boolean   @default(true)
+  verificada           Boolean   @default(false)
+  verificadaEn         DateTime? @map("verificada_en")
+  verificadaPor        String?   @map("verificada_por") @db.Uuid
+  logoUrl              String?   @map("logo_url")
+  notasInternas        String?   @map("notas_internas")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  contratos   ContratoEmpresa[]
+  empleados   EmpleadoEmpresa[]
+  rutas       RutaFija[]
+  facturas    Factura[]
+
+  @@map("empresas")
+}
+
+model ContratoEmpresa {
+  id                   String       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  empresaId            String       @map("empresa_id") @db.Uuid
+  tipo                 TipoContrato @default(mensual)
+  fechaInicio          DateTime     @map("fecha_inicio") @db.Date
+  fechaFin             DateTime?    @map("fecha_fin") @db.Date
+  renovacionAutomatica Boolean      @default(true) @map("renovacion_automatica")
+  precioMensual        Decimal      @map("precio_mensual") @db.Decimal(10, 2)
+  moneda               String       @default("USD")
+  descuentoPct         Decimal      @default(0.00) @map("descuento_pct") @db.Decimal(5, 2)
+  maxEmpleados         Int?         @map("max_empleados")
+  maxRutas             Int?         @map("max_rutas")
+  ridesIncluidosMes    Int?         @map("rides_incluidos_mes")
+  numeroOrdenCompra    String?      @map("numero_orden_compra")
+  documentoContratoUrl String?      @map("documento_contrato_url")
+  activo               Boolean      @default(true)
+  notas                String?
+  createdAt            DateTime     @default(now()) @map("created_at")
+  updatedAt            DateTime     @updatedAt @map("updated_at")
+
+  empresa  Empresa   @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  facturas Factura[]
+
+  @@map("contratos_empresa")
+}
+
+model EmpleadoEmpresa {
+  id               String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  empresaId        String    @map("empresa_id") @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  codigoEmpleado   String?   @map("codigo_empleado")
+  departamento     String?
+  cargo            String?
+  turno            String?
+  activo           Boolean   @default(true)
+  fechaIngreso     DateTime  @default(now()) @map("fecha_ingreso") @db.Date
+  fechaSalida      DateTime? @map("fecha_salida") @db.Date
+  puedeReservar    Boolean   @default(true) @map("puede_reservar")
+  limiteRidesMes   Int?      @map("limite_rides_mes")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([empresaId, userId])
+  @@map("empleados_empresa")
+}
+
+model RutaFija {
+  id                   String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  empresaId            String     @map("empresa_id") @db.Uuid
+  conductorId          String?    @map("conductor_id") @db.Uuid
+  vehiculoId           String?    @map("vehiculo_id") @db.Uuid
+  nombre               String
+  descripcion          String?
+  codigo               String?
+  horaSalida           DateTime   @map("hora_salida") @db.Time
+  diasSemana           Int[]      @map("dias_semana")
+  duracionEstimadaMin  Int?       @map("duracion_estimada_min")
+  capacidadMaxima      Int        @default(8) @map("capacidad_maxima")
+  estado               EstadoRuta @default(activa)
+  fechaInicio          DateTime   @default(now()) @map("fecha_inicio") @db.Date
+  fechaFin             DateTime?  @map("fecha_fin") @db.Date
+  notas                String?
+  createdAt            DateTime   @default(now()) @map("created_at")
+  updatedAt            DateTime   @updatedAt @map("updated_at")
+
+  empresa      Empresa            @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  conductor    Conductor?         @relation(fields: [conductorId], references: [id])
+  vehiculo     Vehiculo?          @relation(fields: [vehiculoId], references: [id])
+  paradas      ParadaRuta[]
+  programacion ProgramacionRuta[]
+  items        ItemFactura[]
+
+  @@map("rutas_fijas")
+}
+
+model ParadaRuta {
+  id                      String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  rutaId                  String   @map("ruta_id") @db.Uuid
+  orden                   Int
+  nombre                  String
+  direccion               String
+  lat                     Decimal  @db.Decimal(10, 7)
+  lng                     Decimal  @db.Decimal(10, 7)
+  referencia              String?
+  esOrigen                Boolean  @default(false) @map("es_origen")
+  esDestino               Boolean  @default(false) @map("es_destino")
+  tiempoDesdeAnteriorMin  Int?     @default(0) @map("tiempo_desde_anterior_min")
+  createdAt               DateTime @default(now()) @map("created_at")
+
+  ruta RutaFija @relation(fields: [rutaId], references: [id], onDelete: Cascade)
+
+  @@unique([rutaId, orden])
+  @@map("paradas_ruta")
+}
+
+model ProgramacionRuta {
+  id                    String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  rutaId                String   @map("ruta_id") @db.Uuid
+  conductorId           String?  @map("conductor_id") @db.Uuid
+  vehiculoId            String?  @map("vehiculo_id") @db.Uuid
+  fecha                 DateTime @db.Date
+  horaSalidaReal        DateTime? @map("hora_salida_real")
+  horaLlegadaReal       DateTime? @map("hora_llegada_real")
+  estado                String   @default("programado")
+  motivoCancelacion     String?  @map("motivo_cancelacion")
+  pasajerosConfirmados  Int      @default(0) @map("pasajeros_confirmados")
+  pasajerosAbordados    Int      @default(0) @map("pasajeros_abordados")
+  notas                 String?
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  ruta RutaFija @relation(fields: [rutaId], references: [id], onDelete: Cascade)
+
+  @@unique([rutaId, fecha])
+  @@map("programacion_ruta")
+}
+
+model Factura {
+  id                  String        @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  empresaId           String        @map("empresa_id") @db.Uuid
+  contratoId          String?       @map("contrato_id") @db.Uuid
+  numeroFactura       String?       @unique @map("numero_factura")
+  numeroControlDgi    String?       @map("numero_control_dgi")
+  cufe                String?
+  periodoInicio       DateTime      @map("periodo_inicio") @db.Date
+  periodoFin          DateTime      @map("periodo_fin") @db.Date
+  subtotal            Decimal       @default(0.00) @db.Decimal(10, 2)
+  itbms               Decimal       @default(0.00) @db.Decimal(10, 2)
+  total               Decimal       @default(0.00) @db.Decimal(10, 2)
+  moneda              String        @default("USD")
+  estado              EstadoFactura @default(borrador)
+  fechaEmision        DateTime?     @map("fecha_emision")
+  fechaVencimiento    DateTime?     @map("fecha_vencimiento") @db.Date
+  fechaPago           DateTime?     @map("fecha_pago")
+  referenciaPago      String?       @map("referencia_pago")
+  bancoOrigen         String?       @map("banco_origen")
+  numeroOrdenCompra   String?       @map("numero_orden_compra")
+  receptorRazonSocial String        @map("receptor_razon_social")
+  receptorRuc         String        @map("receptor_ruc")
+  receptorDv          String        @map("receptor_dv")
+  receptorEmail       String        @map("receptor_email")
+  receptorDireccion   String        @map("receptor_direccion")
+  pdfUrl              String?       @map("pdf_url")
+  notas               String?
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  empresa  Empresa          @relation(fields: [empresaId], references: [id])
+  contrato ContratoEmpresa? @relation(fields: [contratoId], references: [id])
+  items    ItemFactura[]
+
+  @@map("facturas")
+}
+
+model ItemFactura {
+  id             String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  facturaId      String   @map("factura_id") @db.Uuid
+  descripcion    String
+  cantidad       Decimal  @db.Decimal(8, 2)
+  unidad         String   @default("servicio")
+  precioUnitario Decimal  @map("precio_unitario") @db.Decimal(10, 2)
+  descuentoPct   Decimal  @default(0.00) @map("descuento_pct") @db.Decimal(5, 2)
+  subtotal       Decimal  @db.Decimal(10, 2)
+  rutaId         String?  @map("ruta_id") @db.Uuid
+  orden          Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  factura Factura   @relation(fields: [facturaId], references: [id], onDelete: Cascade)
+  ruta    RutaFija? @relation(fields: [rutaId], references: [id], onDelete: SetNull)
+
+  @@map("items_factura")
+}

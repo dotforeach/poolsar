@@ -112,11 +112,31 @@ ${f.referencia_pago ? `<div style="margin-top:20px;padding:12px;background:#D1FA
   URL.revokeObjectURL(url);
 }
 
+async function emitirFacturaDGI(facturaId: string, token: string): Promise<any> {
+  const res = await fetch(
+    `${process.env['NEXT_PUBLIC_API_URL'] ?? 'http://192.168.0.12:4001/api/v1'}/empresas/facturas/${facturaId}/emitir-dgi`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as any).message ?? 'Error al emitir ante la DGI');
+  }
+  return res.json();
+}
+
 export default function FacturasPage() {
     const [empresa, setEmpresa] = useState<any>(null);
     const [facturas, setFacturas] = useState<any[]>([]);
     const [seleccionada, setSelec] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+  const [emitiendo, setEmitiendo]   = useState(false);
+  const [emitidaOk, setEmitidaOk]   = useState('');
 
     useEffect(() => {
         async function load() {
@@ -135,7 +155,27 @@ export default function FacturasPage() {
         .filter(f => f.estado === 'emitida')
         .reduce((s, f) => s + Number(f.total), 0);
 
-    if (loading) return <div style={{ padding: '32px', color: '#9CA3AF', fontSize: '14px' }}>Cargando...</div>;
+    const handleEmitir = async (facturaId: string) => {
+    if (!confirm('¿Emitir esta factura ante la DGI? Esta acción no se puede deshacer.')) return;
+    setEmitiendo(true);
+    setEmitidaOk('');
+    try {
+      const token = document.cookie.split(';').find(c => c.trim().startsWith('sb-access-token='))?.split('=')[1] ?? '';
+      const result = await emitirFacturaDGI(facturaId, token);
+      setEmitidaOk(result.numero_factura ?? result.efactura?.numeroDocumento ?? 'emitida');
+      // Recargar facturas
+      const emp = await fetchApi<any>('/empresas/mi-empresa');
+      const f = await fetchApi<any[]>(`/empresas/${emp.id}/facturas`);
+      setFacturas(f ?? []);
+      setSelec(null);
+    } catch (e: any) {
+      alert(e.message || 'Error al emitir la factura');
+    } finally {
+      setEmitiendo(false);
+    }
+  };
+
+  if (loading) return <div style={{ padding: '32px', color: '#9CA3AF', fontSize: '14px' }}>Cargando...</div>;
 
     return (
         <div style={{ padding: '32px', maxWidth: '1100px' }}>
@@ -224,7 +264,13 @@ export default function FacturasPage() {
                             <p style={{ fontSize: '14px', fontWeight: 600, color: '#111', margin: 0 }}>
                                 {seleccionada.numero_factura ?? 'Borrador'}
                             </p>
-                            <button onClick={() => descargarFacturaPDF(seleccionada)}
+                            {seleccionada.estado === 'borrador' && (
+                <button onClick={() => handleEmitir(seleccionada.id)} disabled={emitiendo}
+                  style={{ fontSize: '12px', padding: '4px 10px', background: '#2563EB', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', opacity: emitiendo ? 0.6 : 1 }}>
+                  {emitiendo ? '...' : '⚡ Emitir DGI'}
+                </button>
+              )}
+              <button onClick={() => descargarFacturaPDF(seleccionada)}
                 style={{ fontSize: '12px', padding: '4px 10px', background: '#111', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
                 ↓ PDF
               </button>

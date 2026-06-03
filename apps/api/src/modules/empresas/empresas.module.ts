@@ -525,7 +525,37 @@ export class EmpresasService {
         return data;
     }
 
-    async asignarConductor(rutaId: string, conductorId: string, vehiculoId?: string) {
+    async actualizarRuta(rutaId: string, dto: Partial<CreateRutaFijaDto>) {
+    const updates: Record<string, unknown> = {};
+    if (dto.nombre             !== undefined) updates.nombre               = dto.nombre;
+    if (dto.descripcion        !== undefined) updates.descripcion          = dto.descripcion;
+    if (dto.codigo             !== undefined) updates.codigo               = dto.codigo;
+    if (dto.horaSalida         !== undefined) updates.hora_salida          = dto.horaSalida;
+    if (dto.diasSemana         !== undefined) updates.dias_semana          = dto.diasSemana;
+    if (dto.capacidadMaxima    !== undefined) updates.capacidad_maxima     = dto.capacidadMaxima;
+    if (dto.duracionEstimadaMin !== undefined) updates.duracion_estimada_min = dto.duracionEstimadaMin;
+
+    const { data, error } = await this.supabase
+      .from('rutas_fijas').update(updates).eq('id', rutaId).select().single();
+    if (error || !data) throw new BadRequestException('Error actualizando ruta.');
+    return data;
+  }
+
+  async cambiarEstadoRuta(rutaId: string, estado: string) {
+    const { data, error } = await this.supabase
+      .from('rutas_fijas').update({ estado }).eq('id', rutaId).select().single();
+    if (error || !data) throw new BadRequestException('Error actualizando estado de ruta.');
+    return data;
+  }
+
+  async eliminarParada(paradaId: string) {
+    const { error } = await this.supabase
+      .from('paradas_ruta').delete().eq('id', paradaId);
+    if (error) throw new BadRequestException('Error eliminando parada.');
+    return { message: 'Parada eliminada.' };
+  }
+
+  async asignarConductor(rutaId: string, conductorId: string, vehiculoId?: string) {
         const updates: Record<string, unknown> = { conductor_id: conductorId };
         if (vehiculoId) updates.vehiculo_id = vehiculoId;
 
@@ -812,7 +842,29 @@ export class EmpresasController {
         return this.empresasService.addParada(rutaId, dto);
     }
 
-    @Patch(':id/rutas/:rutaId/conductor')
+    @Patch(':id/rutas/:rutaId')
+  @RequireRoles('administrador', 'empresa')
+  @ApiOperation({ summary: 'Actualizar datos de una ruta' })
+  actualizarRuta(@Param('rutaId') rutaId: string, @Body() dto: Partial<CreateRutaFijaDto>) {
+    return this.empresasService.actualizarRuta(rutaId, dto);
+  }
+
+  @Patch(':id/rutas/:rutaId/estado')
+  @RequireRoles('administrador', 'empresa')
+  @ApiOperation({ summary: 'Cambiar estado de una ruta (activa/pausada/finalizada)' })
+  cambiarEstado(@Param('rutaId') rutaId: string, @Body() body: { estado: string }) {
+    return this.empresasService.cambiarEstadoRuta(rutaId, body.estado);
+  }
+
+  @Delete(':id/rutas/:rutaId/paradas/:paradaId')
+  @HttpCode(HttpStatus.OK)
+  @RequireRoles('administrador', 'empresa')
+  @ApiOperation({ summary: 'Eliminar una parada de una ruta' })
+  eliminarParada(@Param('paradaId') paradaId: string) {
+    return this.empresasService.eliminarParada(paradaId);
+  }
+
+  @Patch(':id/rutas/:rutaId/conductor')
     @RequireRoles('administrador', 'empresa')
     @ApiOperation({ summary: 'Asignar conductor y vehículo a una ruta' })
     asignarConductor(

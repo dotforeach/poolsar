@@ -234,6 +234,26 @@ export default function RutasPage() {
     setRuta(detalle);
   };
 
+  const handleCambiarEstado = async (rutaId: string, nuevoEstado: string) => {
+    try {
+      await fetchApi(`/empresas/${empresa.id}/rutas/${rutaId}/estado`, {
+        method: 'PATCH',
+        body: JSON.stringify({ estado: nuevoEstado }),
+      });
+      await cargar();
+      if (rutaSeleccionada?.id === rutaId) setRuta(null);
+    } catch (e) { console.error(e); }
+  };
+
+  const handleEliminarParada = async (paradaId: string) => {
+    if (!confirm('¿Eliminar esta parada?')) return;
+    try {
+      await fetchApi(`/empresas/${empresa.id}/rutas/${rutaSeleccionada.id}/paradas/${paradaId}`, { method: 'DELETE' });
+      const detalle = await fetchApi<any>(`/empresas/${empresa.id}/rutas/${rutaSeleccionada.id}`);
+      setRuta(detalle);
+    } catch (e) { console.error(e); }
+  };
+
   const siguienteOrden = () => (rutaSeleccionada?.paradas_ruta?.length ?? 0) + 1;
 
   if (loading) return <div style={{ padding: '32px', color: '#9CA3AF', fontSize: '14px' }}>Cargando...</div>;
@@ -274,9 +294,15 @@ export default function RutasPage() {
                     <p style={{ fontSize: '14px', fontWeight: 600, color: '#111', margin: '0 0 3px' }}>{r.nombre}</p>
                     {r.codigo && <p style={{ fontSize: '11px', color: '#9CA3AF', margin: 0 }}>{r.codigo}</p>}
                   </div>
-                  <span style={{ fontSize: '11px', fontWeight: 600, padding: '3px 8px', borderRadius: '100px', background: r.estado === 'activa' ? '#D1FAE5' : r.estado === 'pausada' ? '#FEF3C7' : '#F3F4F6', color: r.estado === 'activa' ? '#065F46' : r.estado === 'pausada' ? '#92400E' : '#6B7280' }}>
-                    {r.estado}
-                  </span>
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                    <span style={{ fontSize: '11px', fontWeight: 600, padding: '3px 8px', borderRadius: '100px', background: r.estado === 'activa' ? '#D1FAE5' : r.estado === 'pausada' ? '#FEF3C7' : '#F3F4F6', color: r.estado === 'activa' ? '#065F46' : r.estado === 'pausada' ? '#92400E' : '#6B7280' }}>
+                      {r.estado}
+                    </span>
+                    <button onClick={e => { e.stopPropagation(); handleCambiarEstado(r.id, r.estado === 'activa' ? 'pausada' : 'activa'); }}
+                      style={{ fontSize: '11px', padding: '2px 8px', border: '1px solid #E5E7EB', borderRadius: '6px', background: '#fff', cursor: 'pointer', color: '#6B7280' }}>
+                      {r.estado === 'activa' ? 'Pausar' : 'Activar'}
+                    </button>
+                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: '20px', fontSize: '12px', color: '#6B7280' }}>
                   <span>⏰ {r.hora_salida?.slice(0, 5)}</span>
@@ -329,8 +355,14 @@ export default function RutasPage() {
                         </div>
                         {i < arr.length - 1 && <div style={{ width: '1px', height: '28px', background: '#E5E7EB', margin: '2px 0' }} />}
                       </div>
-                      <div style={{ paddingBottom: i < arr.length - 1 ? '8px' : '0' }}>
-                        <p style={{ fontSize: '13px', fontWeight: 600, color: '#111', margin: '0 0 2px' }}>{p.nombre}</p>
+                      <div style={{ paddingBottom: i < arr.length - 1 ? '8px' : '0', flex: 1 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                          <p style={{ fontSize: '13px', fontWeight: 600, color: '#111', margin: '0 0 2px' }}>{p.nombre}</p>
+                          <button onClick={() => handleEliminarParada(p.id)}
+                            style={{ fontSize: '11px', color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', padding: '0', flexShrink: 0 }}>
+                            ✕
+                          </button>
+                        </div>
                         <p style={{ fontSize: '11px', color: '#9CA3AF', margin: 0 }}>{p.direccion}</p>
                         {p.tiempo_desde_anterior_min > 0 && <p style={{ fontSize: '11px', color: '#D1D5DB', margin: '2px 0 0' }}>+{p.tiempo_desde_anterior_min} min</p>}
                       </div>

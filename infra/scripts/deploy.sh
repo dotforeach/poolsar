@@ -11,6 +11,10 @@ cd /opt/poolsar
 
 echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USER" --password-stdin "$CI_REGISTRY"
 
+        # Ejecutar migraciones pendientes
+        echo "Ejecutando migraciones..."
+        docker exec poolsar_db_prod psql           postgresql://postgres:$POSTGRES_PASSWORD@localhost:5432/poolsar           -c "SELECT 1" > /dev/null 2>&1 &&         bash database/migrate.sh || echo "Warning: migraciones fallaron, continúa el deploy"
+
 docker pull "$IMAGE_API:latest"
 
 docker compose \

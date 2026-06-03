@@ -1,123 +1,201 @@
 'use client';
 // =============================================================================
-// poolsar web-empresa — Dashboard principal
-// Resumen de la organización: conductores, rides, suscripción
+// poolsar web-empresa — Dashboard principal B2B v0.3.0
+// Panel RRHH: resumen de empresa, rutas activas, empleados, facturas pendientes
 // =============================================================================
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { fetchApi } from '@/lib/fetchApi';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const queryClient = new QueryClient();
+interface Stat { label: string; valor: string | number; sub?: string; color?: string; }
 
-function DashboardContent() {
-    const { data: org } = useQuery({
-        queryKey: ['empresa', 'resumen'],
-        queryFn: () => fetchApi('/planes/mi-organizacion'),
-        refetchInterval: 60_000,
-    });
-
-    const conductores = org?.organizacion_conductores ?? [];
-    const planTipo = org?.plan_tipo ?? 'equipo';
-    const planLimite = planTipo === 'empresa' ? 15 : 5;
-    const planPrecio = planTipo === 'empresa' ? 120 : 60;
-
-    const stats = [
-        { label: 'Conductores activos', valor: conductores.length, color: '#2563EB' },
-        { label: 'Cupos disponibles', valor: planLimite - conductores.length, color: '#059669' },
-        { label: 'Plan actual', valor: planTipo.charAt(0).toUpperCase() + planTipo.slice(1), color: '#111827' },
-        { label: 'Costo mensual', valor: `$${planPrecio}`, color: '#D97706' },
-    ];
-
+function StatCard({ label, valor, sub, color = '#111' }: Stat) {
     return (
-        <div style={{ padding: '32px' }}>
-            {/* Header */}
-            <div style={{ marginBottom: '32px' }}>
-                <h1 style={{ fontSize: '24px', fontWeight: 800, color: '#111827', marginBottom: '4px' }}>
-                    Resumen de tu organización
-                </h1>
-                <p style={{ fontSize: '14px', color: '#6B7280' }}>
-                    {org?.nombre ?? 'Cargando...'} · Plan {planTipo}
-                </p>
-            </div>
-
-            {/* Stats */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '32px' }}>
-                {stats.map(s => (
-                    <div key={s.label} style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: '14px', padding: '20px' }}>
-                        <p style={{ fontSize: '13px', color: '#6B7280', marginBottom: '8px' }}>{s.label}</p>
-                        <p style={{ fontSize: '28px', fontWeight: 800, color: s.color }}>{s.valor}</p>
-                    </div>
-                ))}
-            </div>
-
-            {/* Conductores recientes */}
-            <div style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: '14px', overflow: 'hidden' }}>
-                <div style={{ padding: '20px 24px', borderBottom: '1px solid #E5E7EB', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <h2 style={{ fontSize: '16px', fontWeight: 700, color: '#111827' }}>Conductores afiliados</h2>
-                    <a href="/dashboard/conductores" style={{ fontSize: '13px', color: '#2563EB', textDecoration: 'none', fontWeight: 600 }}>Ver todos →</a>
-                </div>
-                {conductores.length === 0 ? (
-                    <div style={{ padding: '40px', textAlign: 'center', color: '#9CA3AF' }}>
-                        <p style={{ fontSize: '16px', marginBottom: '8px' }}>Sin conductores afiliados aún</p>
-                        <p style={{ fontSize: '14px' }}>Contacta a poolsar para agregar conductores a tu plan.</p>
-                    </div>
-                ) : (
-                    <table style={{ width: '100%', fontSize: '14px', borderCollapse: 'collapse' }}>
-                        <thead>
-                            <tr style={{ background: '#F9FAFB' }}>
-                                {['Conductor', 'Email', 'Rating', 'Rides totales', 'Estado'].map(h => (
-                                    <th key={h} style={{ textAlign: 'left', padding: '12px 24px', fontSize: '13px', fontWeight: 600, color: '#6B7280', borderBottom: '1px solid #E5E7EB' }}>{h}</th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {conductores.slice(0, 5).map((oc: Record<string, unknown>) => {
-                                const c = oc['conductores'] as Record<string, unknown> ?? {};
-                                const user = c['users'] as Record<string, string> ?? {};
-                                return (
-                                    <tr key={String(oc['conductor_id'])} style={{ borderBottom: '1px solid #F3F4F6' }}>
-                                        <td style={{ padding: '14px 24px' }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                                <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: '#111827', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', fontWeight: 700 }}>
-                                                    {(user['full_name'] ?? '?').charAt(0)}
-                                                </div>
-                                                <span style={{ fontWeight: 600, color: '#111827' }}>{user['full_name'] ?? '—'}</span>
-                                            </div>
-                                        </td>
-                                        <td style={{ padding: '14px 24px', color: '#6B7280' }}>{user['email'] ?? '—'}</td>
-                                        <td style={{ padding: '14px 24px' }}>
-                                            <span style={{ color: '#D97706', fontWeight: 700 }}>★ {Number(c['rating_promedio'] ?? 0).toFixed(1)}</span>
-                                        </td>
-                                        <td style={{ padding: '14px 24px', color: '#374151' }}>{String(c['rides_completados_total'] ?? 0)}</td>
-                                        <td style={{ padding: '14px 24px' }}>
-                                            <span style={{ background: '#D1FAE5', color: '#065F46', fontSize: '12px', fontWeight: 600, padding: '4px 10px', borderRadius: '100px' }}>Activo</span>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                )}
-            </div>
-
-            {/* Aviso plan */}
-            {conductores.length >= planLimite && (
-                <div style={{ background: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: '12px', padding: '16px 20px', marginTop: '16px', display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-                    <span style={{ fontSize: '20px' }}>⚠️</span>
-                    <div>
-                        <p style={{ fontSize: '14px', fontWeight: 700, color: '#92400E', marginBottom: '4px' }}>Has alcanzado el límite de tu plan</p>
-                        <p style={{ fontSize: '13px', color: '#78350F' }}>Tu plan {planTipo} permite hasta {planLimite} conductores. Contacta a poolsar para hacer upgrade.</p>
-                    </div>
-                </div>
-            )}
+        <div style={{
+            background: '#fff',
+            border: '1px solid #E5E7EB',
+            borderRadius: '12px',
+            padding: '20px 22px',
+        }}>
+            <p style={{ fontSize: '12px', color: '#9CA3AF', margin: '0 0 10px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 500 }}>
+                {label}
+            </p>
+            <p style={{ fontSize: '26px', fontWeight: 700, color, margin: 0, letterSpacing: '-0.5px' }}>
+                {valor}
+            </p>
+            {sub && <p style={{ fontSize: '12px', color: '#9CA3AF', margin: '4px 0 0' }}>{sub}</p>}
         </div>
     );
 }
 
 export default function DashboardPage() {
+    const [empresa, setEmpresa] = useState<any>(null);
+    const [rutas, setRutas] = useState<any[]>([]);
+    const [empleados, setEmpleados] = useState<any[]>([]);
+    const [facturas, setFacturas] = useState<any[]>([]);
+    const [resumen, setResumen] = useState<any>(null);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        async function load() {
+            try {
+                const emp = await fetchApi<any>('/empresas/mi-empresa');
+                setEmpresa(emp);
+
+                const [r, e, f] = await Promise.all([
+                    fetchApi<any[]>(`/empresas/${emp.id}/rutas`),
+                    fetchApi<any[]>(`/empresas/${emp.id}/empleados`),
+                    fetchApi<any[]>(`/empresas/${emp.id}/facturas`),
+                ]);
+                setRutas(r ?? []);
+                setEmpleados(e ?? []);
+                setFacturas(f ?? []);
+
+                const hoy = new Date();
+                const ini = new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString().split('T')[0];
+                const fin = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).toISOString().split('T')[0];
+                const res = await fetchApi<any>(`/empresas/${emp.id}/resumen-uso?inicio=${ini}&fin=${fin}`);
+                setResumen(res?.[0] ?? null);
+            } catch (e) {
+                console.error(e);
+            } finally {
+                setLoading(false);
+            }
+        }
+        load();
+    }, []);
+
+    const facturasPendientes = facturas.filter(f => f.estado === 'emitida' || f.estado === 'borrador');
+
+    if (loading) return (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#9CA3AF', fontSize: '14px' }}>
+            Cargando...
+        </div>
+    );
+
     return (
-        <QueryClientProvider client={queryClient}>
-            <DashboardContent />
-        </QueryClientProvider>
+        <div style={{ padding: '32px', maxWidth: '1100px' }}>
+
+            {/* Header */}
+            <div style={{ marginBottom: '28px' }}>
+                <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#111', margin: '0 0 4px', letterSpacing: '-0.3px' }}>
+                    {empresa?.razon_social ?? 'Mi empresa'}
+                </h1>
+                <p style={{ fontSize: '13px', color: '#9CA3AF', margin: 0 }}>
+                    RUC {empresa?.ruc}-{empresa?.dv} · {empresa?.email_facturacion}
+                </p>
+            </div>
+
+            {/* Stats */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px', marginBottom: '28px' }}>
+                <StatCard label="Empleados activos" valor={empleados.length} color="#111827" />
+                <StatCard label="Rutas activas" valor={rutas.length} color="#2563EB" />
+                <StatCard label="Viajes este mes" valor={resumen?.total_ejecuciones ?? 0} color="#059669" />
+                <StatCard
+                    label="Facturas pendientes"
+                    valor={facturasPendientes.length}
+                    color={facturasPendientes.length > 0 ? '#D97706' : '#059669'}
+                    sub={facturasPendientes.length > 0 ? 'requieren atención' : 'al día'}
+                />
+            </div>
+
+            {/* Cumplimiento */}
+            {resumen && (
+                <div style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '20px 24px', marginBottom: '20px' }}>
+                    <p style={{ fontSize: '12px', color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 500, margin: '0 0 14px' }}>
+                        Cumplimiento del mes
+                    </p>
+                    <div style={{ display: 'flex', gap: '40px' }}>
+                        {[
+                            { label: 'Completados', valor: resumen.ejecuciones_completadas ?? 0, color: '#059669' },
+                            { label: 'Cancelados', valor: resumen.ejecuciones_canceladas ?? 0, color: '#EF4444' },
+                            { label: 'Pasajeros', valor: resumen.total_pasajeros ?? 0, color: '#2563EB' },
+                            { label: 'Tasa', valor: `${resumen.tasa_cumplimiento_pct ?? 0}%`, color: '#111' },
+                        ].map(s => (
+                            <div key={s.label}>
+                                <p style={{ fontSize: '22px', fontWeight: 700, color: s.color, margin: '0 0 2px' }}>{s.valor}</p>
+                                <p style={{ fontSize: '12px', color: '#9CA3AF', margin: 0 }}>{s.label}</p>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+
+                {/* Rutas recientes */}
+                <div style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: '12px', overflow: 'hidden' }}>
+                    <div style={{ padding: '16px 20px', borderBottom: '1px solid #F3F4F6', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <p style={{ fontSize: '14px', fontWeight: 600, color: '#111', margin: 0 }}>Rutas activas</p>
+                        <a href="/dashboard/rutas" style={{ fontSize: '12px', color: '#2563EB', textDecoration: 'none' }}>Ver todas →</a>
+                    </div>
+                    {rutas.length === 0 ? (
+                        <div style={{ padding: '32px 20px', textAlign: 'center', color: '#D1D5DB', fontSize: '13px' }}>
+                            Sin rutas configuradas aún
+                        </div>
+                    ) : (
+                        <div>
+                            {rutas.slice(0, 4).map((r: any) => (
+                                <div key={r.id} style={{ padding: '12px 20px', borderBottom: '1px solid #F9FAFB', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <div>
+                                        <p style={{ fontSize: '13px', fontWeight: 600, color: '#111', margin: '0 0 2px' }}>{r.nombre}</p>
+                                        <p style={{ fontSize: '12px', color: '#9CA3AF', margin: 0 }}>
+                                            {r.hora_salida?.slice(0, 5)} · {r.dias_semana?.length ?? 0} días/sem · {r.capacidad_maxima} pasajeros
+                                        </p>
+                                    </div>
+                                    <span style={{
+                                        fontSize: '11px', fontWeight: 600, padding: '3px 8px', borderRadius: '100px',
+                                        background: r.estado === 'activa' ? '#D1FAE5' : '#FEF3C7',
+                                        color: r.estado === 'activa' ? '#065F46' : '#92400E',
+                                    }}>
+                                        {r.estado}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                {/* Facturas recientes */}
+                <div style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: '12px', overflow: 'hidden' }}>
+                    <div style={{ padding: '16px 20px', borderBottom: '1px solid #F3F4F6', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <p style={{ fontSize: '14px', fontWeight: 600, color: '#111', margin: 0 }}>Facturas recientes</p>
+                        <a href="/dashboard/facturas" style={{ fontSize: '12px', color: '#2563EB', textDecoration: 'none' }}>Ver todas →</a>
+                    </div>
+                    {facturas.length === 0 ? (
+                        <div style={{ padding: '32px 20px', textAlign: 'center', color: '#D1D5DB', fontSize: '13px' }}>
+                            Sin facturas aún
+                        </div>
+                    ) : (
+                        <div>
+                            {facturas.slice(0, 4).map((f: any) => {
+                                const colorMap: Record<string, { bg: string; c: string }> = {
+                                    borrador: { bg: '#F3F4F6', c: '#6B7280' },
+                                    emitida: { bg: '#FEF3C7', c: '#92400E' },
+                                    pagada: { bg: '#D1FAE5', c: '#065F46' },
+                                    anulada: { bg: '#FEE2E2', c: '#991B1B' },
+                                    vencida: { bg: '#FEE2E2', c: '#991B1B' },
+                                };
+                                const col = colorMap[f.estado] ?? colorMap.borrador;
+                                return (
+                                    <div key={f.id} style={{ padding: '12px 20px', borderBottom: '1px solid #F9FAFB', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <div>
+                                            <p style={{ fontSize: '13px', fontWeight: 600, color: '#111', margin: '0 0 2px' }}>
+                                                {f.numero_factura ?? 'Borrador'}
+                                            </p>
+                                            <p style={{ fontSize: '12px', color: '#9CA3AF', margin: 0 }}>
+                                                ${Number(f.total).toFixed(2)} · vence {f.fecha_vencimiento?.slice(0, 10)}
+                                            </p>
+                                        </div>
+                                        <span style={{ fontSize: '11px', fontWeight: 600, padding: '3px 8px', borderRadius: '100px', background: col.bg, color: col.c }}>
+                                            {f.estado}
+                                        </span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
     );
 }

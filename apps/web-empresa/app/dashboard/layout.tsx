@@ -24,7 +24,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect('/login');
   }
 
-  if (userRole !== 'admin_organizacion') redirect('/login');
+  if (userRole !== 'empresa' && userRole !== 'admin_organizacion') redirect('/login');
 
   return (
     <div style={{ display:'flex', height:'100vh', overflow:'hidden' }}>

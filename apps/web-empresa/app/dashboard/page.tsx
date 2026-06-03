@@ -35,6 +35,7 @@ export default function DashboardPage() {
     const [resumen, setResumen] = useState<any>(null);
     const [loading, setLoading] = useState(true);
 
+    console.log('API URL:', process.env['NEXT_PUBLIC_API_URL']);
     useEffect(() => {
         async function load() {
             try {

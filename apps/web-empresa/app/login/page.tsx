@@ -36,7 +36,7 @@ export default function LoginEmpresa() {
 
     const role = data.user.app_metadata?.['user_role'];
     console.log('Role:', role, 'App metadata:', data.user.app_metadata);
-    if (role !== 'admin_organizacion') {
+    if (role !== 'empresa' && role !== 'admin_organizacion') {
       await supabase.auth.signOut();
       setError('No tienes acceso al portal de empresas. Contacta a poolsar.');
       setLoading(false);

@@ -27,8 +27,10 @@ async function bootstrap(): Promise<void> {
 
   // CORS
   // ---------------------------------------------------------------------------
+  const corsOrigins = config.get<string>('CORS_ORIGINS', 'http://localhost:3000').split(',');
+  logger.log('CORS origins: ' + JSON.stringify(corsOrigins));
   app.enableCors({
-    origin:      config.get<string>('CORS_ORIGINS', 'http://localhost:3000').split(','),
+    origin:      corsOrigins,
     credentials: true,
   });
 

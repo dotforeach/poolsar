@@ -196,6 +196,116 @@ function ModalParada({ rutaId, orden, onClose, onSave }: { rutaId: string; orden
   );
 }
 
+function ModalAsignarConductor({ ruta, onClose, onSave }: { ruta: any; onClose: () => void; onSave: (conductorId: string, vehiculoId: string) => Promise<void> }) {
+  const [conductores, setConductores] = useState<any[]>([]);
+  const [conductorId, setConductorId] = useState(ruta.conductor_id ?? '');
+  const [vehiculoId, setVehiculoId]   = useState(ruta.vehiculo_id ?? '');
+  const [loading, setLoading]         = useState(true);
+  const [saving, setSaving]           = useState(false);
+  const [error, setError]             = useState('');
+
+  useEffect(() => {
+    fetchApi<any[]>('/empresas/conductores-disponibles')
+      .then(data => { setConductores(data ?? []); setLoading(false); })
+      .catch(() => setLoading(false));
+  }, []);
+
+  const conductorSeleccionado = conductores.find(c => c.id === conductorId);
+  const vehiculosDelConductor = conductorSeleccionado?.vehiculos?.filter((v: any) => v.activo) ?? [];
+
+  const handleSave = async () => {
+    if (!conductorId) { setError('Selecciona un conductor.'); return; }
+    if (!vehiculoId)  { setError('Selecciona un vehículo.'); return; }
+    setSaving(true);
+    try {
+      await onSave(conductorId, vehiculoId);
+      onClose();
+    } catch (e: any) {
+      setError(e.message || 'Error asignando conductor.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
+      <div style={{ background: '#fff', borderRadius: '14px', padding: '28px', width: '440px', maxWidth: '95vw' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+          <div>
+            <p style={{ fontSize: '16px', fontWeight: 600, color: '#111', margin: '0 0 2px' }}>Asignar conductor</p>
+            <p style={{ fontSize: '12px', color: '#9CA3AF', margin: 0 }}>{ruta.nombre}</p>
+          </div>
+          <button onClick={onClose} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '18px', color: '#9CA3AF' }}>✕</button>
+        </div>
+
+        {loading ? (
+          <p style={{ fontSize: '13px', color: '#9CA3AF', textAlign: 'center', padding: '20px 0' }}>Cargando conductores...</p>
+        ) : conductores.length === 0 ? (
+          <p style={{ fontSize: '13px', color: '#9CA3AF', textAlign: 'center', padding: '20px 0' }}>
+            No hay conductores verificados disponibles. Los conductores deben tener licencia aprobada y antecedentes verificados.
+          </p>
+        ) : (
+          <>
+            <div style={{ marginBottom: '16px' }}>
+              <label style={{ fontSize: '12px', fontWeight: 500, color: '#6B7280', display: 'block', marginBottom: '8px' }}>Conductor</label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '200px', overflowY: 'auto' }}>
+                {conductores.map((c: any) => {
+                  const u = c.users ?? {};
+                  const sel = conductorId === c.id;
+                  return (
+                    <div key={c.id} onClick={() => { setConductorId(c.id); setVehiculoId(''); }}
+                      style={{ padding: '10px 12px', border: `1px solid ${sel ? '#111' : '#E5E7EB'}`, borderRadius: '8px', cursor: 'pointer', background: sel ? '#F9FAFB' : '#fff', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#111', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 700, flexShrink: 0 }}>
+                        {u.full_name?.charAt(0) ?? '?'}
+                      </div>
+                      <div>
+                        <p style={{ fontSize: '13px', fontWeight: 600, color: '#111', margin: 0 }}>{u.full_name}</p>
+                        <p style={{ fontSize: '11px', color: '#9CA3AF', margin: 0 }}>{u.phone ?? '—'}</p>
+                      </div>
+                      {sel && <span style={{ marginLeft: 'auto', fontSize: '12px', color: '#059669' }}>✓</span>}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {conductorId && vehiculosDelConductor.length > 0 && (
+              <div style={{ marginBottom: '16px' }}>
+                <label style={{ fontSize: '12px', fontWeight: 500, color: '#6B7280', display: 'block', marginBottom: '8px' }}>Vehículo</label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {vehiculosDelConductor.map((v: any) => {
+                    const sel = vehiculoId === v.id;
+                    return (
+                      <div key={v.id} onClick={() => setVehiculoId(v.id)}
+                        style={{ padding: '10px 12px', border: `1px solid ${sel ? '#111' : '#E5E7EB'}`, borderRadius: '8px', cursor: 'pointer', background: sel ? '#F9FAFB' : '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <p style={{ fontSize: '13px', fontWeight: 600, color: '#111', margin: 0 }}>{v.marca} {v.modelo}</p>
+                          <p style={{ fontSize: '11px', color: '#9CA3AF', margin: 0 }}>{v.placa}</p>
+                        </div>
+                        {sel && <span style={{ fontSize: '12px', color: '#059669' }}>✓</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {error && <p style={{ fontSize: '12px', color: '#EF4444', marginBottom: '12px' }}>{error}</p>}
+
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+          <button onClick={onClose} style={{ padding: '9px 16px', border: '1px solid #E5E7EB', borderRadius: '8px', background: '#fff', fontSize: '13px', cursor: 'pointer', color: '#374151' }}>Cancelar</button>
+          <button onClick={handleSave} disabled={saving || !conductorId || !vehiculoId}
+            style={{ padding: '9px 16px', background: '#111', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '13px', cursor: 'pointer', opacity: saving || !conductorId || !vehiculoId ? 0.5 : 1 }}>
+            {saving ? 'Asignando...' : 'Asignar'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function RutasPage() {
   const [empresa, setEmpresa]         = useState<any>(null);
   const [rutas, setRutas]             = useState<any[]>([]);
@@ -203,6 +313,17 @@ export default function RutasPage() {
   const [loading, setLoading]         = useState(true);
   const [showModalRuta, setModalRuta] = useState(false);
   const [showModalParada, setModalParada] = useState(false);
+  const [showModalConductor, setModalConductor] = useState(false);
+
+  const handleAsignarConductor = async (conductorId: string, vehiculoId: string) => {
+    await fetchApi(`/empresas/${empresa.id}/rutas/${rutaSeleccionada.id}/conductor`, {
+      method: 'PATCH',
+      body: JSON.stringify({ conductorId, vehiculoId }),
+    });
+    await cargar();
+    const detalle = await fetchApi<any>(`/empresas/${empresa.id}/rutas/${rutaSeleccionada.id}`);
+    setRuta(detalle);
+  };
 
   const cargar = async () => {
     try {
@@ -261,6 +382,9 @@ export default function RutasPage() {
   return (
     <div style={{ padding: '32px', maxWidth: '1100px' }}>
       {showModalRuta && <ModalRuta onClose={() => setModalRuta(false)} onSave={handleCrearRuta} />}
+      {showModalConductor && rutaSeleccionada && (
+        <ModalAsignarConductor ruta={rutaSeleccionada} onClose={() => setModalConductor(false)} onSave={handleAsignarConductor} />
+      )}
       {showModalParada && rutaSeleccionada && (
         <ModalParada rutaId={rutaSeleccionada.id} orden={siguienteOrden()} onClose={() => setModalParada(false)} onSave={handleAgregarParada} />
       )}
@@ -325,6 +449,10 @@ export default function RutasPage() {
             <div style={{ padding: '16px 20px', borderBottom: '1px solid #F3F4F6', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <p style={{ fontSize: '14px', fontWeight: 600, color: '#111', margin: 0 }}>Paradas</p>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <button onClick={() => setModalConductor(true)}
+                  style={{ fontSize: '12px', padding: '4px 10px', background: '#2563EB', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
+                  🚗 Conductor
+                </button>
                 <button onClick={() => setModalParada(true)}
                   style={{ fontSize: '12px', padding: '4px 10px', background: '#111', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
                   + Parada

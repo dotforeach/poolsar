@@ -455,7 +455,19 @@ export class EmpresasService {
 
     // ── Rutas Fijas ───────────────────────────────────────────────────────────
 
-    async crearRuta(empresaId: string, dto: CreateRutaFijaDto) {
+    async getConductoresDisponibles() {
+    const { data, error } = await this.supabase
+      .from('conductores')
+      .select('id, users(id, full_name, phone, avatar_url), vehiculos(id, marca, modelo, placa, activo)')
+      .eq('licencia_verificada', 'aprobado')
+      .eq('antecedentes_verificados', true);
+    if (error) throw new BadRequestException('Error obteniendo conductores.');
+    return (data ?? []).filter((c: any) =>
+      c.vehiculos?.some((v: any) => v.activo)
+    );
+  }
+
+  async crearRuta(empresaId: string, dto: CreateRutaFijaDto) {
         const { data, error } = await this.supabase
             .from('rutas_fijas')
             .insert({
@@ -812,7 +824,14 @@ export class EmpresasController {
 
     // ── Rutas Fijas ───────────────────────────────────────────────────────────
 
-    @Post(':id/rutas')
+    @Get('conductores-disponibles')
+  @RequireRoles('administrador', 'empresa')
+  @ApiOperation({ summary: 'Listar conductores verificados disponibles para asignar a rutas' })
+  getConductoresDisponibles() {
+    return this.empresasService.getConductoresDisponibles();
+  }
+
+  @Post(':id/rutas')
     @HttpCode(HttpStatus.CREATED)
     @RequireRoles('administrador', 'empresa')
     @ApiOperation({ summary: 'Crear ruta fija para empresa' })

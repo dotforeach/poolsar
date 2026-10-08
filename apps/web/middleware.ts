@@ -1,9 +1,11 @@
 // =============================================================================
-// poolsar v0.1.0 — Middleware Next.js: Protección de rutas por rol
+// poolsar — Middleware Next.js: Protección de rutas por rol
 // Archivo: apps/web/middleware.ts (raíz del proyecto Next.js)
+// La sesión es el JWT de la API propia en la cookie `poolsar-access-token`;
+// se verifica firma y expiración con JWT_SECRET (sin llamadas a servicios externos).
 // =============================================================================
 import { NextResponse, type NextRequest } from 'next/server';
-import { createServerClient }             from '@supabase/ssr';
+import { verifyJwt } from './lib/jwt';
 
 // Rutas públicas (no requieren autenticación)
 const PUBLIC_ROUTES = ['/login', '/'];
@@ -23,32 +25,17 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Crear cliente Supabase con cookies del request
-  const response = NextResponse.next({ request });
-  const supabase  = createServerClient(
-    process.env['NEXT_PUBLIC_SUPABASE_URL']!,
-    process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY']!,
-    {
-      cookies: {
-        getAll:  () => request.cookies.getAll(),
-        setAll: (cookiesToSet) => {
-          cookiesToSet.forEach(({ name, value, options }) => {
-            response.cookies.set(name, value, options);
-          });
-        },
-      },
-    },
-  );
+  const token  = request.cookies.get('poolsar-access-token')?.value;
+  const secret = process.env['JWT_SECRET'];
+  const claims = token && secret ? await verifyJwt(token, secret) : null;
 
-  const { data: { user } } = await supabase.auth.getUser();
-
-  // No autenticado → redirigir a login
-  if (!user) {
+  // No autenticado (sin cookie, firma inválida o expirada) → login
+  if (!claims) {
     return NextResponse.redirect(new URL('/login', request.url));
   }
 
   // Verificar rol
-  const userRole = user.app_metadata?.['user_role'] as string | undefined;
+  const userRole = claims.app_metadata?.user_role;
   const rolesPermitidos = ['moderador', 'agente_policia', 'administrador'];
 
   if (!userRole || !rolesPermitidos.includes(userRole)) {
@@ -66,7 +53,7 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  return response;
+  return NextResponse.next();
 }
 
 export const config = {

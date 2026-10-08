@@ -51,7 +51,7 @@ export default function TelemetriaPage() {
   ] : [];
 
   const descargarCsv = () => {
-    const token = document.cookie.split('; ').find(r => r.startsWith('sb-access-token='))?.split('=')[1];
+    const token = document.cookie.split('; ').find(r => r.startsWith('poolsar-access-token='))?.split('=')[1];
     const desde = new Date(Date.now() - rango * 24 * 3600 * 1000).toISOString();
     fetch(`/api/v1/telemetry/reportes/conductor/${conductorId}/csv?desde=${desde}`, {
       headers: { Authorization: `Bearer ${token}` },

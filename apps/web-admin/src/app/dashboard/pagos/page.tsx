@@ -54,7 +54,7 @@ export default function PagosPage() {
   });
 
   const descargarCsv = () => {
-    const token = document.cookie.split('; ').find(r => r.startsWith('sb-access-token='))?.split('=')[1];
+    const token = document.cookie.split('; ').find(r => r.startsWith('poolsar-access-token='))?.split('=')[1];
     const params = new URLSearchParams();
     if (filtroEstado !== 'todos') params.set('estado', filtroEstado);
     if (filtroPlan   !== 'todos') params.set('plan',   filtroPlan);

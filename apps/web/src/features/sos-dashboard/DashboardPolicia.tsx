@@ -1,22 +1,34 @@
 // =============================================================================
 // poolsar v0.1.0 — Dashboard Policía: Mapa SOS en Tiempo Real
-// Next.js 15 App Router — Componente cliente (Supabase Realtime + Leaflet)
+// Next.js 15 App Router — Componente cliente (WebSocket propio + Leaflet)
 // Solo accesible para rol: agente_policia y administrador
 // =============================================================================
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
 import dynamic                              from 'next/dynamic';
-import { createClient }                     from '@supabase/supabase-js';
+import { connectRealtime }                  from '@poolsar/realtime';
 import type { SosAlerta }                   from '@poolsar/types';
 
 // Leaflet no funciona en SSR, se carga solo en cliente
 const MapaSos = dynamic(() => import('./MapaSos'), { ssr: false });
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-);
+const API_URL      = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4001';
+const REALTIME_URL = process.env.NEXT_PUBLIC_REALTIME_URL ?? API_URL;
+
+function getToken(): string {
+  return document.cookie.split('; ').find((r) => r.startsWith('poolsar-access-token='))?.split('=')[1] ?? '';
+}
+
+async function apiFetch(path: string, init: RequestInit = {}) {
+  const base = API_URL.replace(/\/$/, '').replace(/\/api\/v1$/, '');
+  const res = await fetch(`${base}/api/v1${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}`, ...(init.headers ?? {}) },
+  });
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.json();
+}
 
 // ---------------------------------------------------------------------------
 // Componente: TarjetaSos
@@ -108,67 +120,41 @@ export default function DashboardPolicia() {
   const [cargando, setCargando]                   = useState(true);
 
   // Carga inicial de SOSs activos
-  useEffect(() => {
-    async function cargarAlertas() {
-      const { data } = await supabase
-        .from('sos_alertas')
-        .select('*')
-        .eq('estado', 'activo')
-        .order('activado_en', { ascending: false });
-
+  const cargarAlertas = useCallback(async () => {
+    try {
+      const { data } = await apiFetch('/sos?estados=activo&limit=50');
       setAlertasActivas((data ?? []) as SosAlerta[]);
+    } finally {
       setCargando(false);
     }
-    cargarAlertas();
   }, []);
 
-  // Supabase Realtime — escuchar nuevos SOSs en tiempo real
+  useEffect(() => { void cargarAlertas(); }, [cargarAlertas]);
+
+  // Tiempo real por WebSocket — nuevos SOSs y cambios de estado
   useEffect(() => {
-    const channel = supabase
-      .channel('sos-dashboard')
-      .on(
-        'postgres_changes',
-        {
-          event:  'INSERT',
-          schema: 'public',
-          table:  'sos_alertas',
-          filter: "estado=eq.activo",
-        },
-        (payload) => {
-          const nueva = payload.new as SosAlerta;
-          setAlertasActivas((prev) => [nueva, ...prev]);
-          // Sonido de alerta
-          if (typeof window !== 'undefined') {
-            new Audio('/sounds/sos-alert.mp3').play().catch(() => {});
-          }
-        },
-      )
-      .on(
-        'postgres_changes',
-        {
-          event:  'UPDATE',
-          schema: 'public',
-          table:  'sos_alertas',
-        },
-        (payload) => {
-          const actualizada = payload.new as SosAlerta;
-          if (actualizada.estado !== 'activo') {
-            // Remover del mapa si ya no está activa
-            setAlertasActivas((prev) => prev.filter((a) => a.id !== actualizada.id));
-          }
-        },
-      )
-      .subscribe();
+    const socket = connectRealtime({ url: REALTIME_URL, getToken });
 
-    return () => { supabase.removeChannel(channel); };
-  }, []);
+    socket.on('sos', ({ op, new: fila, truncated }: { op: 'INSERT' | 'UPDATE'; new: SosAlerta; truncated?: boolean }) => {
+      if (truncated) { void cargarAlertas(); return; } // fila demasiado grande para NOTIFY
+      if (op === 'INSERT' && fila.estado === 'activo') {
+        setAlertasActivas((prev) => [fila, ...prev.filter((a) => a.id !== fila.id)]);
+        // Sonido de alerta
+        new Audio('/sounds/sos-alert.mp3').play().catch(() => {});
+      } else if (op === 'UPDATE' && fila.estado !== 'activo') {
+        // Remover del mapa si ya no está activa
+        setAlertasActivas((prev) => prev.filter((a) => a.id !== fila.id));
+      }
+    });
+    // Tras un corte de la BD pudieron perderse eventos: recargar
+    socket.on('resync', () => { void cargarAlertas(); });
+
+    return () => { socket.close(); };
+  }, [cargarAlertas]);
 
   const marcarAtendido = useCallback(async (sosId: string) => {
-    await supabase
-      .from('sos_alertas')
-      .update({ estado: 'atendido', atendido_en: new Date().toISOString() })
-      .eq('id', sosId);
-    // Realtime actualizará la lista automáticamente
+    await apiFetch(`/sos/${sosId}`, { method: 'PATCH', body: JSON.stringify({ estado: 'atendido' }) });
+    // El WebSocket actualizará la lista automáticamente
   }, []);
 
   return (

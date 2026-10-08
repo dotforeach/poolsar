@@ -7,12 +7,7 @@
 
 import { useState }         from 'react';
 import { useRouter }        from 'next/navigation';
-import { createClient }     from '@supabase/supabase-js';
-
-const supabase = createClient(
-  process.env['NEXT_PUBLIC_SUPABASE_URL']!,
-  process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY']!,
-);
+import { loginWithApi, revokeRefresh, storeSession } from '../../lib/auth';
 
 export default function LoginPolicia() {
   const router              = useRouter();
@@ -26,26 +21,21 @@ export default function LoginPolicia() {
     setError('');
     setLoading(true);
 
-    const { data, error: authError } = await supabase.auth.signInWithPassword({
-      email, password: pass,
-    });
-
-    if (authError || !data.user) {
-      setError('Credenciales incorrectas. Contacta al administrador.');
+    const r = await loginWithApi(email, pass);
+    if (!r.ok) {
+      setError(r.status === 429
+        ? 'Demasiados intentos. Espera un momento.'
+        : 'Credenciales incorrectas. Contacta al administrador.');
       setLoading(false);
       return;
     }
-
-    const role = data.user.app_metadata?.['user_role'];
-    if (!['agente_policia', 'administrador'].includes(role)) {
-      await supabase.auth.signOut();
+    if (!['agente_policia', 'administrador'].includes(r.userRole)) {
+      await revokeRefresh(r.refreshToken);
       setError('No tienes acceso a este sistema.');
       setLoading(false);
       return;
     }
-
-    const session = data.session!;
-    document.cookie = `sb-access-token=${session.access_token}; path=/; max-age=3600; SameSite=Lax`;
+    storeSession(r.accessToken, r.expiresIn);
     window.location.href = '/dashboard';
   };
 

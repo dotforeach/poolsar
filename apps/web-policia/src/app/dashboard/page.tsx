@@ -8,34 +8,19 @@
 // =============================================================================
 import { useEffect, useState, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
-import { createClient } from '@supabase/supabase-js';
+import { connectRealtime } from '@poolsar/realtime';
 import type { SosAlerta } from '@poolsar/types';
 import { SidebarPolicia } from '../../components/SidebarPolicia';
+import { getAccessToken } from '../../lib/auth';
 
 const MapaSos = dynamic(() => import('../../components/MapaSos'), { ssr: false });
 
-function getSupabaseClient() {
-  const token = typeof document !== 'undefined'
-    ? document.cookie.split('; ').find(r => r.startsWith('sb-access-token='))?.split('=')[1]
-    : undefined;
-
-  return createClient(
-    process.env['NEXT_PUBLIC_SUPABASE_URL']!,
-    process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY']!,
-    { global: { headers: token ? { Authorization: `Bearer ${token}` } : {} } }
-  );
-}
-
-// Cliente creado lazy dentro del hook
+// Origen público de la API para el WebSocket (el REST pasa por el rewrite de Next)
+const REALTIME_URL = process.env['NEXT_PUBLIC_REALTIME_URL'] ?? 'http://localhost:4001';
 
 type FiltroEstado = 'activo' | 'atendido' | 'todos';
 
-function getToken(): string {
-  return document.cookie
-    .split('; ')
-    .find(r => r.startsWith('sb-access-token='))
-    ?.split('=')[1] ?? '';
-}
+const getToken = getAccessToken;
 
 async function patchSos(id: string, estado: string, notasAtencion?: string) {
   const res = await fetch(`/api/v1/sos/${id}`, {
@@ -81,17 +66,19 @@ function useAlertasSos() {
   const [realtimeOk, setRealtimeOk] = useState(true);
   const [audioBloqueado, setAudioBloqueado] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const supabase = getSupabaseClient();
 
   const cargarAlertas = useCallback(async () => {
-    const { data } = await supabase
-      .from('sos_alertas')
-      .select('*')
-      .in('estado', ['activo', 'atendido'])
-      .order('activado_en', { ascending: false })
-      .limit(50);
-    setAlertas((data ?? []).map(mapSosAlerta));
-    setCargando(false);
+    try {
+      const res = await fetch('/api/v1/sos?estados=activo,atendido&limit=50', {
+        headers: { Authorization: `Bearer ${getToken()}` },
+      });
+      if (res.ok) {
+        const { data } = await res.json();
+        setAlertas((data ?? []).map(mapSosAlerta));
+      }
+    } finally {
+      setCargando(false);
+    }
   }, []);
 
   const reproducirAlerta = useCallback(() => {
@@ -100,55 +87,28 @@ function useAlertasSos() {
   }, []);
 
   useEffect(() => {
-    cargarAlertas();
+    void cargarAlertas();
 
-    let channel = supabase
-      .channel('sos-policia')
-      .on('postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'sos_alertas' },
-        (payload) => {
-          setAlertas(prev => [mapSosAlerta(payload.new as Record<string, unknown>), ...prev]);
-          reproducirAlerta();
-        },
-      )
-      .on('postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'sos_alertas' },
-        (payload) => {
-          const act = mapSosAlerta(payload.new as Record<string, unknown>);
-          setAlertas(prev => prev.map(a => a.id === act.id ? act : a));
-        },
-      )
-      .on('system', {}, (status) => {
-        setRealtimeOk(status.event === 'connected' || status.event === 'subscribed');
-      })
-      .subscribe((status) => { if (status === 'SUBSCRIBED') setRealtimeOk(true); });
+    // WebSocket propio: reconecta solo y renueva el token en cada intento
+    const socket = connectRealtime({ url: REALTIME_URL, getToken });
+    socket.on('connect', () => setRealtimeOk(true));
+    socket.on('disconnect', () => setRealtimeOk(false));
+    socket.on('connect_error', () => setRealtimeOk(false));
 
-    const reconexion = setInterval(() => {
-      if (channel.state === 'closed' || channel.state === 'errored') {
-        supabase.removeChannel(channel);
-        channel = supabase
-          .channel('sos-policia-' + Date.now())
-          .on('postgres_changes',
-            { event: 'INSERT', schema: 'public', table: 'sos_alertas' },
-            (payload) => {
-              setAlertas(prev => [mapSosAlerta(payload.new as Record<string, unknown>), ...prev]);
-              reproducirAlerta();
-            },
-          )
-          .on('postgres_changes',
-            { event: 'UPDATE', schema: 'public', table: 'sos_alertas' },
-            (payload) => {
-              const act = mapSosAlerta(payload.new as Record<string, unknown>);
-              setAlertas(prev => prev.map(a => a.id === act.id ? act : a));
-            },
-          )
-          .subscribe();
-        cargarAlertas();
-        setRealtimeOk(true);
+    socket.on('sos', ({ op, new: fila, truncated }: { op: 'INSERT' | 'UPDATE'; new: Record<string, unknown>; truncated?: boolean }) => {
+      if (truncated) { void cargarAlertas(); return; } // fila demasiado grande para NOTIFY
+      if (op === 'INSERT') {
+        setAlertas(prev => [mapSosAlerta(fila), ...prev.filter(a => a.id !== fila['id'])]);
+        reproducirAlerta();
+      } else {
+        const act = mapSosAlerta(fila);
+        setAlertas(prev => prev.map(a => a.id === act.id ? act : a));
       }
-    }, 30_000);
+    });
+    // Tras un corte de la BD pudieron perderse eventos: recargar
+    socket.on('resync', () => { void cargarAlertas(); });
 
-    return () => { supabase.removeChannel(channel); clearInterval(reconexion); };
+    return () => { socket.close(); };
   }, [cargarAlertas, reproducirAlerta]);
 
   return { alertas, cargando, audioRef, realtimeOk, audioBloqueado, setAudioBloqueado };

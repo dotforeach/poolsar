@@ -1,14 +1,14 @@
 // apps/web-policia/next.config.ts
 // =============================================================================
 // poolsar v0.2.2
-// Variables necesarias en .env.local:
-//   NEXT_PUBLIC_API_URL=http://localhost:4001
-//   NEXT_PUBLIC_SUPABASE_URL=http://localhost:3020  (para el rewrite de auth)
+// El navegador llama a /api/v1/* en este origen y Next lo reenvía a la API.
+// Los rewrites se resuelven en `next build`: API_INTERNAL_URL debe existir al construir.
+//   API_INTERNAL_URL=http://localhost:4001    (dev) | http://api:4001 (Docker)
+//   NEXT_PUBLIC_REALTIME_URL=<origen público de la API> para el WebSocket
 // =============================================================================
 import type { NextConfig } from 'next';
 
-const API_URL      = process.env['NEXT_PUBLIC_API_URL']      ?? 'http://localhost:4001';
-const GOTRUE_URL = process.env['GOTRUE_URL'] ?? 'http://localhost:9999';
+const API_URL = process.env['API_INTERNAL_URL'] ?? process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:4001';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -18,14 +18,6 @@ const nextConfig: NextConfig = {
       {
         source:      '/api/v1/:path*',
         destination: `${API_URL}/api/v1/:path*`,
-      },
-      {
-        source:      '/auth/v1/:path*',
-        destination: `${GOTRUE_URL}/:path*`,
-      },
-      {
-        source:      '/rest/v1/:path*',
-        destination: `http://localhost:3001/:path*`,
       },
     ];
   },

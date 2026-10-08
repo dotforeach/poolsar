@@ -1,6 +1,6 @@
 // =============================================================================
 // poolsar v0.2.2 — web-admin: cliente HTTP autenticado
-// Lee el token del cookie sb-access-token y lo envía en Authorization.
+// Lee el token del cookie poolsar-access-token y lo envía en Authorization.
 // Lanza ApiError con el status para que los componentes distingan 401/403.
 // =============================================================================
 export class ApiError extends Error {
@@ -13,7 +13,7 @@ function getToken(): string | undefined {
   if (typeof document === 'undefined') return undefined;
   return document.cookie
     .split('; ')
-    .find(r => r.startsWith('sb-access-token='))
+    .find(r => r.startsWith('poolsar-access-token='))
     ?.split('=')[1];
 }
 

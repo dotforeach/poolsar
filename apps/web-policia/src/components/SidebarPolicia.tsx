@@ -9,14 +9,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { clearSession } from '../lib/auth';
 import { ThemeToggle } from '../components/ThemeToggle';
 
-
-const supabaseClient = createClient(
-  process.env['NEXT_PUBLIC_SUPABASE_URL']!,
-  process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY']!,
-);
 
 const navItems = [
   { href: '/dashboard', label: 'Centro de Comando', emoji: '🗺️' },
@@ -37,7 +32,7 @@ export function SidebarPolicia({ sosActivos = 0 }: { sosActivos?: number }) {
   }, []);
 
   const handleLogout = async () => {
-    await supabaseClient.auth.signOut();
+    clearSession();
     router.push('/login');
   };
 

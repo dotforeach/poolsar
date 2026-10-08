@@ -4,7 +4,7 @@ import { SidebarPolicia } from '../../components/SidebarPolicia';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies();
-  const authCookie  = cookieStore.getAll().find(c => c.name === 'sb-access-token');
+  const authCookie  = cookieStore.getAll().find(c => c.name === 'poolsar-access-token');
   if (!authCookie) redirect('/login');
 
   let userRole = '';

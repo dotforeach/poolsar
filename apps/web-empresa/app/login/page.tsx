@@ -5,12 +5,7 @@
 // =============================================================================
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
-
-const supabase = createClient(
-  process.env['NEXT_PUBLIC_SUPABASE_URL']!,
-  process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY']!,
-);
+import { loginWithApi, revokeRefresh, storeSession } from '@/lib/auth';
 
 export default function LoginEmpresa() {
   const router = useRouter();
@@ -24,27 +19,19 @@ export default function LoginEmpresa() {
     setError('');
     setLoading(true);
 
-    const { data, error: authError } = await supabase.auth.signInWithPassword({
-      email, password: pass,
-    });
-
-    if (authError || !data.user) {
-      setError('Credenciales incorrectas.');
+    const r = await loginWithApi(email, pass);
+    if (!r.ok) {
+      setError(r.status === 429 ? 'Demasiados intentos. Espera un momento.' : 'Credenciales incorrectas.');
       setLoading(false);
       return;
     }
-
-    const role = data.user.app_metadata?.['user_role'];
-    console.log('Role:', role, 'App metadata:', data.user.app_metadata);
-    if (role !== 'empresa' && role !== 'admin_organizacion') {
-      await supabase.auth.signOut();
+    if (r.userRole !== 'empresa' && r.userRole !== 'admin_organizacion') {
+      await revokeRefresh(r.refreshToken);
       setError('No tienes acceso al portal de empresas. Contacta a poolsar.');
       setLoading(false);
       return;
     }
-
-    const session = data.session!;
-    document.cookie = `sb-access-token=${session.access_token}; path=/; max-age=3600; SameSite=Lax`;
+    storeSession(r.accessToken, r.expiresIn);
     window.location.href = '/dashboard';
     //router.push('/dashboard');
   };

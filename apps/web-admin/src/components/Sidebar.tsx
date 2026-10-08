@@ -4,14 +4,10 @@
 // =============================================================================
 import Link            from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
+import { clearSession } from '../lib/auth';
 import { useRouter }   from 'next/navigation';
 import { ThemeToggle } from '../components/ThemeToggle';
 
-const supabase = createClient(
-  process.env['NEXT_PUBLIC_SUPABASE_URL']!,
-  process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY']!,
-);
 
 interface NavItem {
   href:     string;
@@ -37,7 +33,7 @@ export function Sidebar({ userRole }: { userRole: string }) {
   const router   = useRouter();
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    clearSession();
     router.push('/login');
   };
 

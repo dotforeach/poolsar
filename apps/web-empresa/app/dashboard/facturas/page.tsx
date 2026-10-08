@@ -160,7 +160,7 @@ export default function FacturasPage() {
     setEmitiendo(true);
     setEmitidaOk('');
     try {
-      const token = document.cookie.split(';').find(c => c.trim().startsWith('sb-access-token='))?.split('=')[1] ?? '';
+      const token = document.cookie.split(';').find(c => c.trim().startsWith('poolsar-access-token='))?.split('=')[1] ?? '';
       const result = await emitirFacturaDGI(facturaId, token);
       setEmitidaOk(result.numero_factura ?? result.efactura?.numeroDocumento ?? 'emitida');
       // Recargar facturas

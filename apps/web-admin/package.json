@@ -13,8 +13,6 @@
     "@poolsar/config": "workspace:*",
     "@poolsar/types": "workspace:*",
     "@poolsar/utils": "workspace:*",
-    "@supabase/ssr": "^0.6.1",
-    "@supabase/supabase-js": "^2.49.4",
     "@tailwindcss/postcss": "^4.3.0",
     "@tanstack/react-query": "^5.99.0",
     "autoprefixer": "^10.5.0",

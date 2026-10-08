@@ -9,7 +9,7 @@ import { useState }  from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 // ---------------------------------------------------------------------------
-// API calls para el panel web (usa el mismo apiClient con cookies de Supabase)
+// API calls para el panel web (usa la cookie poolsar-access-token de la API propia)
 // ---------------------------------------------------------------------------
 async function fetchApi(path: string, options?: RequestInit) {
   const res = await fetch(`/api/v1${path}`, {

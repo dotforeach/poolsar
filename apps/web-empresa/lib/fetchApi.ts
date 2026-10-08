@@ -12,7 +12,7 @@ function getToken(): string | undefined {
   if (typeof document === 'undefined') return undefined;
   return document.cookie
     .split('; ')
-    .find(r => r.startsWith('sb-access-token='))
+    .find(r => r.startsWith('poolsar-access-token='))
     ?.split('=')[1];
 }
 

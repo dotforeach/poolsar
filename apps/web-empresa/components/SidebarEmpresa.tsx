@@ -6,13 +6,8 @@ import { useEmpresa } from '@/lib/empresaContext';
 // =============================================================================
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
+import { clearSession } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
-
-const supabase = createClient(
-  process.env['NEXT_PUBLIC_SUPABASE_URL']!,
-  process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY']!,
-);
 
 const NAV = [
   { href: '/dashboard', label: 'Resumen', icon: '▦' },
@@ -29,8 +24,7 @@ export function SidebarEmpresa({ orgNombre, orgId }: { orgNombre: string; orgId:
   const router = useRouter();
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    document.cookie = 'sb-access-token=; path=/; max-age=0';
+    clearSession();
     router.push('/login');
   };
 

@@ -6,14 +6,10 @@
 
 import { useState }  from 'react';
 import { useQuery }  from '@tanstack/react-query';
-import { createClient } from '@supabase/supabase-js';
+import { getAccessToken } from '../../../lib/auth';
 
-const supabase = createClient(
-  process.env['NEXT_PUBLIC_SUPABASE_URL']!,
-  process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY']!,
-);
-
-type FiltroEstado = 'todos' | 'atendido' | 'falsa_alarma' | 'resuelto';
+// 'cerrado' es el estado de BD que la UI llama «resuelto»
+type FiltroEstado = 'todos' | 'atendido' | 'falsa_alarma' | 'cerrado';
 
 export default function HistorialPage() {
   const [filtro, setFiltro]   = useState<FiltroEstado>('todos');
@@ -23,16 +19,18 @@ export default function HistorialPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['sos-historial', filtro, pagina],
     queryFn: async () => {
-      let q = supabase
-        .from('sos_alertas')
-        .select('*', { count: 'exact' })
-        .neq('estado', 'activo')
-        .order('activado_en', { ascending: false })
-        .range(pagina * POR_PAG, (pagina + 1) * POR_PAG - 1);
-
-      if (filtro !== 'todos') q = q.eq('estado', filtro);
-      const { data, count } = await q;
-      return { alertas: data ?? [], total: count ?? 0 };
+      const params = new URLSearchParams({
+        excluirEstado: 'activo',
+        limit: String(POR_PAG),
+        offset: String(pagina * POR_PAG),
+      });
+      if (filtro !== 'todos') params.set('estados', filtro);
+      const res = await fetch(`/api/v1/sos?${params}`, {
+        headers: { Authorization: `Bearer ${getAccessToken()}` },
+      });
+      if (!res.ok) throw new Error(`Error cargando historial: ${res.status}`);
+      const { data, total } = await res.json();
+      return { alertas: data ?? [], total: total ?? 0 };
     },
   });
 
@@ -41,7 +39,7 @@ export default function HistorialPage() {
   const ESTADO_STYLE: Record<string, string> = {
     atendido:     'bg-green-900/40 text-green-400 border border-green-800',
     falsa_alarma: 'bg-gray-800 text-gray-400 border border-gray-700',
-    resuelto:     'bg-blue-900/40 text-blue-400 border border-blue-800',
+    cerrado:      'bg-blue-900/40 text-blue-400 border border-blue-800',
   };
 
   return (
@@ -56,14 +54,14 @@ export default function HistorialPage() {
       <div className="px-6 py-4">
         {/* Filtros */}
         <div className="flex gap-2 mb-5">
-          {(['todos', 'atendido', 'falsa_alarma', 'resuelto'] as FiltroEstado[]).map((f) => (
+          {(['todos', 'atendido', 'falsa_alarma', 'cerrado'] as FiltroEstado[]).map((f) => (
             <button key={f} onClick={() => { setFiltro(f); setPagina(0); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors capitalize ${
                 filtro === f
                   ? 'bg-red-600 text-white'
                   : 'bg-gray-800 text-gray-400 hover:text-white'
               }`}>
-              {f.replace('_', ' ')}
+              {f === 'cerrado' ? 'resuelto' : f.replace('_', ' ')}
             </button>
           ))}
         </div>

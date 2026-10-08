@@ -1,21 +1,15 @@
 // apps/web-admin/next.config.ts
 // =============================================================================
 // poolsar v0.2.2
-// Los rewrites usan variables de entorno para funcionar tanto en local
-// como dentro de Docker (donde localhost no apunta al host).
+// El navegador llama a /api/v1/* en este mismo origen y Next lo reenvía a la API.
+// OJO: los rewrites se resuelven en `next build`, así que API_INTERNAL_URL debe
+// estar disponible al construir la imagen (build arg), no solo al ejecutarla.
 //
-// Variables necesarias en .env.local:
-//   NEXT_PUBLIC_API_URL=http://localhost:4001        (dev local)
-//   NEXT_PUBLIC_SUPABASE_URL=http://localhost:9999   (dev local)
-//
-// Variables necesarias en docker-compose (para el contenedor web-admin):
-//   NEXT_PUBLIC_API_URL=http://poolsar_api:4001
-//   NEXT_PUBLIC_SUPABASE_URL=http://poolsar_auth:9999
+//   API_INTERNAL_URL=http://localhost:4001    (dev) | http://api:4001 (Docker)
 // =============================================================================
 import type { NextConfig } from 'next';
 
-const API_URL = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:4001';
-const GOTRUE_URL = process.env['GOTRUE_URL'] ?? 'http://localhost:9999';
+const API_URL = process.env['API_INTERNAL_URL'] ?? process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:4001';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -25,10 +19,6 @@ const nextConfig: NextConfig = {
       {
         source: '/api/v1/:path*',
         destination: `${API_URL}/api/v1/:path*`,
-      },
-      {
-        source: '/auth/v1/:path*',
-        destination: `${GOTRUE_URL}/:path*`,
       },
       {
         source: '/storage/:path*',

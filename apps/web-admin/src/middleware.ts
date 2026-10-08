@@ -5,7 +5,7 @@ export async function middleware(request: NextRequest) {
   if (pathname === '/login') return NextResponse.next();
 
   const response   = NextResponse.next({ request });
-  const authCookie = request.cookies.getAll().find(c => c.name === 'sb-access-token');
+  const authCookie = request.cookies.getAll().find(c => c.name === 'poolsar-access-token');
 
   if (!authCookie) {
     return NextResponse.redirect(new URL('/login', request.url));

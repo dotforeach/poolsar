@@ -15,9 +15,8 @@ export const databaseConfig = registerAs('database', () => ({
   redisUrl: process.env['REDIS_URL'] ?? 'redis://localhost:6379',
 }));
 
-export const supabaseConfig = registerAs('supabase', () => ({
-  url:            process.env['SUPABASE_URL']!,
-  jwtSecret:      process.env['SUPABASE_JWT_SECRET']!,
-  serviceRoleKey: process.env['SERVICE_ROLE_KEY']!,
-  anonKey:        process.env['ANON_KEY']!,
+export const authConfig = registerAs('auth', () => ({
+  jwtSecret:       process.env['JWT_SECRET']!,
+  accessTtlSeconds: parseInt(process.env['ACCESS_TOKEN_TTL_SECONDS'] ?? '3600', 10),
+  refreshTtlDays:   parseInt(process.env['REFRESH_TOKEN_TTL_DAYS'] ?? '30', 10),
 }));

@@ -258,7 +258,7 @@ import { BullModule as BullRegisterModule } from '@nestjs/bull';
     JwtModule.registerAsync({
       inject:     [ConfigService],
       useFactory: (config: ConfigService) => ({
-        secret: config.getOrThrow('SUPABASE_JWT_SECRET'),
+        secret: config.getOrThrow('JWT_SECRET'),
       }),
     }),
     BullRegisterModule.registerQueue({ name: 'sos-notifications' }),

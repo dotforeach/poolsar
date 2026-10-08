@@ -80,7 +80,8 @@ export class JwtAuthGuard implements CanActivate {
 
     try {
       const raw = await this.jwtService.verifyAsync<Record<string, unknown>>(token, {
-        secret: this.configService.getOrThrow<string>('SUPABASE_JWT_SECRET'),
+        secret:     this.configService.getOrThrow<string>('JWT_SECRET'),
+        algorithms: ['HS256'],
       });
 
       // Supabase pone el rol en app_metadata, no en el raíz del JWT.

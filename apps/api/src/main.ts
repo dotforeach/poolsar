@@ -15,7 +15,13 @@ async function bootstrap(): Promise<void> {
 
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter({ logger: false, bodyLimit: 10485760 }),
+    new FastifyAdapter({
+      logger: false,
+      bodyLimit: 10485760,
+      // IP real del cliente tras Caddy/ALB (rate limiting por IP). Número de
+      // proxies de confianza delante de la API; 0 = ninguno.
+      trustProxy: Number(process.env['TRUST_PROXY_HOPS'] ?? 0) || false,
+    }),
     { rawBody: true }, // necesario para verificar la firma del webhook de WhatsApp
   );
 

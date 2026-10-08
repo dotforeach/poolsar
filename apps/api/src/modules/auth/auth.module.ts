@@ -1,23 +1,29 @@
 import { SupabaseRestClient } from '../../common/supabase-rest.client';
 // =============================================================================
-// poolsar v0.1.0 — Módulo Auth
-// Login/registro via Supabase Auth + creación de perfil por rol.
-// Inyecta el user_role en el JWT para que RolesGuard funcione.
+// poolsar (monolito) — Módulo Auth
+// Login/registro con credenciales propias (auth_credentials) + perfil por rol.
+// Emite el user_role dentro del JWT (app_metadata) para que RolesGuard funcione.
+// Sustituye a GoTrue: ver credentials.service.ts y token.service.ts.
 // =============================================================================
 import {
-  Controller, Post, Body, HttpCode, HttpStatus,
+  Controller, Post, Body, HttpCode, HttpStatus, UseGuards,
   BadRequestException, UnauthorizedException,
 } from '@nestjs/common';
 import { Injectable, Logger }       from '@nestjs/common';
 import { ConfigService }            from '@nestjs/config';
 import { ApiTags, ApiOperation }    from '@nestjs/swagger';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { JwtModule }                from '@nestjs/jwt';
 import {
   IsEmail, IsString, IsEnum, IsOptional,
   MinLength, MaxLength,
 } from 'class-validator';
 import { Public }                   from '../../common/guards/auth.guard';
-import { randomBytes }              from 'crypto';
+import { createHash, randomBytes }  from 'crypto';
+import {
+  CredentialsService, EmailTakenError, normalizeEmail,
+} from './credentials.service';
+import { TokenService }             from './token.service';
 type UserRole = 'conductor' | 'pasajero' | 'admin' | 'policia' | 'empresa' | 'agente_policia' | 'administrador' | 'moderador';
 
 // ---------------------------------------------------------------------------
@@ -53,6 +59,32 @@ export class RefreshDto {
   refreshToken!: string;
 }
 
+export class LogoutDto {
+  /** Refresh token de la sesión a cerrar. */
+  @IsOptional() @IsString()
+  refreshToken?: string;
+
+  /** Legado: antes era el access token (GoTrue). Se ignora. */
+  @IsOptional() @IsString()
+  token?: string;
+}
+
+export class ForgotPasswordDto {
+  @IsEmail()
+  email!: string;
+}
+
+export class ResetPasswordDto {
+  @IsString() @MinLength(20) @MaxLength(200)
+  token!: string;
+
+  @IsString() @MinLength(8) @MaxLength(72)
+  password!: string;
+}
+
+const RESET_TTL_MS = 60 * 60 * 1000; // 1 hora
+const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
+
 // ---------------------------------------------------------------------------
 // Service
 // ---------------------------------------------------------------------------
@@ -60,108 +92,74 @@ export class RefreshDto {
 export class AuthService {
   private readonly logger   = new Logger(AuthService.name);
   private readonly supabase: SupabaseRestClient;
-  private supabaseAuth: any;
 
-  constructor(private readonly config: ConfigService) {
-    // Cliente REST para queries a PostgREST
+  constructor(
+    private readonly config:      ConfigService,
+    private readonly credentials: CredentialsService,
+    private readonly tokens:      TokenService,
+  ) {
     this.supabase = new SupabaseRestClient(this.config);
-    // Cliente Supabase original para operaciones de auth.admin
-    this.supabaseAuth = createClient(
-      this.config.getOrThrow('GOTRUE_URL'),
-      this.config.getOrThrow('SERVICE_ROLE_KEY'),
-    );
   }
 
   /**
    * Registro de conductor o pasajero.
-   * 1. Crea el usuario en auth.users de Supabase
+   * 1. Crea las credenciales (auth_credentials) con el rol en app_metadata
    * 2. Crea el registro en public.users con el rol
    * 3. Crea el perfil extendido (conductores o pasajeros)
-   * 4. Inyecta el user_role como custom claim en el JWT
+   * (El plan Free de los conductores lo crea un trigger de la BD.)
+   * Si algún paso falla se borran las credenciales (no quedan cuentas huérfanas).
    */
   async register(dto: RegisterDto) {
-    const gotrueUrl = this.config.getOrThrow('GOTRUE_URL');
-    const serviceKey  = this.config.getOrThrow('SERVICE_ROLE_KEY');
-
-    // 1. Crear usuario en GoTrue via fetch directo
-    const gotrueRes = await fetch(`${gotrueUrl}/admin/users`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${serviceKey}`,
-        'apikey': serviceKey,
-      },
-      body: JSON.stringify({
-        email:         dto.email,
-        password:      dto.password,
-        email_confirm: true,
-        app_metadata:  { user_role: dto.role },
-        user_metadata: { full_name: dto.fullName, phone: dto.phone },
-      }),
-    });
-    const gotrueText = await gotrueRes.text();
-    if (!gotrueRes.ok) {
-      const gotrueErr = gotrueText ? JSON.parse(gotrueText) : { msg: 'Error GoTrue' };
-      if ((gotrueErr.msg || '').includes('already registered') || gotrueRes.status === 422) {
-        throw new BadRequestException('El email ya está registrado.');
-      }
-      throw new BadRequestException(gotrueErr.msg || 'Error creando usuario.');
+    let authId: string;
+    try {
+      const cred = await this.credentials.create({
+        email:        dto.email,
+        password:     dto.password,
+        phone:        dto.phone,
+        appMetadata:  { user_role: dto.role },
+        userMetadata: { full_name: dto.fullName, phone: dto.phone },
+      });
+      authId = cred.auth_id;
+    } catch (err: any) {
+      if (err instanceof EmailTakenError) throw new BadRequestException('El email ya está registrado.');
+      this.logger.error(`Error creando credenciales: ${err.message}`);
+      throw new BadRequestException('Error creando usuario.');
     }
-    const authData = JSON.parse(gotrueText);
 
     try {
       // 2. Crear registro en public.users
       const { data: publicUser, error: userError } = await this.supabase
         .from('users')
         .insert({
-          auth_id:    authData.id,
+          auth_id:    authId,
           role:       dto.role,
-          email:      dto.email,
+          email:      normalizeEmail(dto.email),
           full_name:  dto.fullName,
           phone:      dto.phone ?? null,
           account_status: 'activo',
         })
         .select()
         .single();
-      if (userError) throw new Error(userError.message);
+      if (userError || !publicUser) throw new Error(userError?.message ?? 'No se pudo crear el usuario.');
 
       // 3. Crear perfil extendido
       if (dto.role === 'conductor') {
-        await this.supabase.from('conductores').insert({ user_id: publicUser.id });
-      } else {
-        await this.supabase.from('pasajeros').insert({ user_id: publicUser.id });
-      }
+        const { data: conductor, error: cError } = await this.supabase
+          .from('conductores').insert({ user_id: publicUser.id }).select().single();
+        if (cError || !conductor) throw new Error(cError?.message ?? 'No se pudo crear el perfil de conductor.');
 
-      // 4. Crear suscripción Free automáticamente para conductores
-      if (dto.role === 'conductor') {
-        const { data: planFree } = await this.supabase
-          .from('planes').select('id').eq('tipo', 'free').single();
-        if (planFree) {
-          const now = new Date();
-          const fin = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-          await this.supabase.from('suscripciones').insert({
-            conductor_id:     publicUser.id,
-            plan_tipo:        'free',
-            rides_disponibles: 8,
-            rides_usados:      0,
-            periodo_inicio:   now.toISOString().split('T')[0],
-            periodo_fin:      fin.toISOString().split('T')[0],
-            estado:           'activa',
-            metodo_pago:      'ninguno',
-            monto:            0,
-          });
-        }
+        // El plan Free lo crea el trigger trg_crear_suscripcion_free (migración 013).
+      } else {
+        const { error: pError } = await this.supabase.from('pasajeros').insert({ user_id: publicUser.id });
+        if (pError) throw new Error(pError.message);
       }
 
       this.logger.log(`Nuevo usuario registrado: ${dto.email} (${dto.role})`);
-      return { message: 'Usuario registrado exitosamente.', userId: authData.id };
+      return { message: 'Usuario registrado exitosamente.', userId: authId };
 
     } catch (err: any) {
-      // Rollback: eliminar usuario de GoTrue si falla la DB
-      await fetch(`${gotrueUrl}/admin/users/${authData.id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${serviceKey}`, 'apikey': serviceKey },
-      });
+      // Rollback: eliminar las credenciales si falla la creación del perfil
+      await this.credentials.remove(authId);
       throw new BadRequestException(err.message || 'Error creando perfil de usuario.');
     }
   }
@@ -172,38 +170,27 @@ export class AuthService {
    * con email sintético y password aleatoria (el usuario nunca hace login por email).
    */
   async registrarPasajeroDesdeWhatsapp(telefono: string, nombreCompleto: string): Promise<{ authId: string; userId: string }> {
-    const gotrueUrl  = this.config.getOrThrow('GOTRUE_URL');
-    const serviceKey = this.config.getOrThrow('SERVICE_ROLE_KEY');
-    const email       = `wa-${telefono.replace(/[^\d]/g, '')}@bot.poolsar.app`;
+    const email = `wa-${telefono.replace(/[^\d]/g, '')}@bot.poolsar.app`;
 
-    const gotrueRes = await fetch(`${gotrueUrl}/admin/users`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${serviceKey}`,
-        'apikey': serviceKey,
-      },
-      body: JSON.stringify({
+    let authId: string;
+    try {
+      const cred = await this.credentials.create({
         email,
-        password:      randomBytes(24).toString('hex'),
-        phone:         telefono,
-        email_confirm: true,
-        app_metadata:  { user_role: 'pasajero' },
-        user_metadata: { full_name: nombreCompleto, origen: 'whatsapp_bot' },
-      }),
-    });
-    const gotrueText = await gotrueRes.text();
-    if (!gotrueRes.ok) {
-      const gotrueErr = gotrueText ? JSON.parse(gotrueText) : { msg: 'Error GoTrue' };
-      throw new BadRequestException(gotrueErr.msg || 'Error creando usuario.');
+        password:     randomBytes(24).toString('hex'),
+        phone:        telefono,
+        appMetadata:  { user_role: 'pasajero' },
+        userMetadata: { full_name: nombreCompleto, origen: 'whatsapp_bot' },
+      });
+      authId = cred.auth_id;
+    } catch (err: any) {
+      throw new BadRequestException(err.message || 'Error creando usuario.');
     }
-    const authData = JSON.parse(gotrueText);
 
     try {
       const { data: publicUser, error: userError } = await this.supabase
         .from('users')
         .insert({
-          auth_id:        authData.id,
+          auth_id:        authId,
           role:           'pasajero',
           email,
           phone:          telefono,
@@ -213,18 +200,15 @@ export class AuthService {
         })
         .select()
         .single();
-      if (userError) throw new Error(userError.message);
+      if (userError || !publicUser) throw new Error(userError?.message ?? 'No se pudo crear el usuario.');
 
       await this.supabase.from('pasajeros').insert({ user_id: publicUser.id });
 
       this.logger.log(`Nuevo pasajero registrado vía WhatsApp: ${telefono}`);
-      return { authId: authData.id, userId: publicUser.id };
+      return { authId, userId: publicUser.id };
     } catch (err: any) {
-      // Rollback: eliminar usuario de GoTrue si falla la creación del perfil
-      await fetch(`${gotrueUrl}/admin/users/${authData.id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${serviceKey}`, 'apikey': serviceKey },
-      });
+      // Rollback: eliminar las credenciales si falla la creación del perfil
+      await this.credentials.remove(authId);
       throw new BadRequestException(err.message || 'Error creando perfil de usuario.');
     }
   }
@@ -243,83 +227,114 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
-    // Llamar directamente a GoTrue (supabase-js agrega /auth/v1 automaticamente)
-    const gotrueUrl = this.config.getOrThrow('GOTRUE_URL');
-    const gotrueRes = await fetch(`${gotrueUrl}/token?grant_type=password`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: dto.email, password: dto.password }),
-    });
-    const gotrueText = await gotrueRes.text();
-    const gotrueData = JSON.parse(gotrueText) as any;
-    if (!gotrueRes.ok || !gotrueData.access_token) {
-      throw new UnauthorizedException('Email o contrasena incorrectos.');
-    }
-    const data = {
-      user:    {
-        id:           gotrueData.user?.id,
-        email:        gotrueData.user?.email,
-        app_metadata: gotrueData.user?.app_metadata,
-      },
-      session: {
-        access_token:  gotrueData.access_token,
-        refresh_token: gotrueData.refresh_token,
-        expires_in:    gotrueData.expires_in,
-      },
-    };
-    const error = null;
+    const cred = await this.credentials.verify(dto.email, dto.password);
+    if (!cred) throw new UnauthorizedException('Email o contrasena incorrectos.');
 
-    // Obtener public.users.id — necesario para filtros de notificaciones Realtime
+    // Obtener public.users.id — necesario para filtros de notificaciones en tiempo real
     const { data: publicUser } = await this.supabase
       .from('users')
       .select('id')
-      .eq('auth_id', data.user.id)
+      .eq('auth_id', cred.auth_id)
       .single();
 
+    const session = await this.tokens.issue(cred);
+
     return {
-      accessToken:  data.session.access_token,
-      refreshToken: data.session.refresh_token,
-      expiresIn:    data.session.expires_in,
+      accessToken:  session.accessToken,
+      refreshToken: session.refreshToken,
+      expiresIn:    session.expiresIn,
       user: {
-        id:           data.user.id,          // auth_id — para el JWT sub
+        id:           cred.auth_id,           // auth_id — para el JWT sub
         publicUserId: publicUser?.id ?? null, // public.users.id — para notificaciones
-        email:        data.user.email,
-        userRole:     data.user.app_metadata['user_role'],
+        email:        cred.email,
+        userRole:     cred.app_metadata['user_role'],
       },
     };
   }
 
-  /**
-   * Renovar el access_token usando el refresh_token.
-   */
+  /** Renueva el access token. El refresh token se rota: el anterior deja de valer. */
   async refresh(dto: RefreshDto) {
-    const supabaseUrl = this.config.getOrThrow('GOTRUE_URL');
-    const res = await fetch(`${supabaseUrl}/token?grant_type=refresh_token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: dto.refreshToken }),
-    });
-    if (!res.ok) throw new UnauthorizedException('Refresh token inválido o expirado.');
-    const data = await res.json() as any;
-    if (!data.access_token) throw new UnauthorizedException('Refresh token inválido o expirado.');
-    return {
-      accessToken:  data.access_token,
-      refreshToken: data.refresh_token,
-      expiresIn:    data.expires_in,
-    };
+    return this.tokens.rotate(dto.refreshToken);
   }
-  async logout(accessToken: string) {
-    const supabaseUrl = this.config.getOrThrow('GOTRUE_URL');
-    await fetch(`${supabaseUrl}/logout`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${accessToken}` },
-    }).catch(() => {});
+
+  async logout(dto: LogoutDto) {
+    if (dto.refreshToken) await this.tokens.revoke(dto.refreshToken);
     return { message: 'Sesión cerrada exitosamente.' };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Recuperación de contraseña
+  // ---------------------------------------------------------------------------
+  /** Responde siempre igual exista o no el email, para no revelar qué cuentas existen. */
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const generic = { message: 'Si el email está registrado, recibirás un enlace para restablecer tu contraseña.' };
+    const cred = await this.credentials.findByEmail(dto.email);
+    if (!cred || cred.email.endsWith('@bot.poolsar.app')) return generic;
+
+    const token = randomBytes(32).toString('base64url');
+    const { error } = await this.supabase.from('auth_password_resets').insert({
+      auth_id:    cred.auth_id,
+      token_hash: sha256(token),
+      expires_at: new Date(Date.now() + RESET_TTL_MS).toISOString(),
+    });
+    if (error) {
+      this.logger.error(`No se pudo crear el reset: ${error.message}`);
+      return generic;
+    }
+
+    const base = this.config.get<string>('PASSWORD_RESET_URL', 'http://localhost:3000/reset-password');
+    await this.enviarCorreoReset(cred.email, `${base}${base.includes('?') ? '&' : '?'}token=${token}`);
+    return generic;
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    // UPDATE condicional: un mismo token no puede usarse dos veces ni en paralelo.
+    const { data: reset } = await this.supabase.from('auth_password_resets')
+      .update({ used_at: new Date().toISOString() })
+      .eq('token_hash', sha256(dto.token))
+      .is('used_at', null)
+      .gt('expires_at', new Date().toISOString())
+      .select('auth_id')
+      .single();
+    if (!reset) throw new BadRequestException('El enlace es inválido o expiró.');
+
+    await this.credentials.setPassword(reset.auth_id, dto.password);
+    await this.tokens.revokeAll(reset.auth_id); // cierra todas las sesiones abiertas
+    return { message: 'Contraseña actualizada. Inicia sesión con la nueva.' };
+  }
+
+  private async enviarCorreoReset(to: string, link: string): Promise<void> {
+    const apiKey = this.config.get<string>('RESEND_API_KEY');
+    if (!apiKey) {
+      // Desarrollo sin proveedor de correo: el enlace queda en el log del servidor.
+      this.logger.warn(`RESEND_API_KEY no configurada. Enlace de restablecimiento para ${to}: ${link}`);
+      return;
+    }
+    try {
+      const { Resend } = await import('resend');
+      await new Resend(apiKey).emails.send({
+        from:    this.config.get<string>('RESEND_FROM_EMAIL', 'noreply@poolsar.app'),
+        to,
+        subject: 'Restablece tu contraseña de Poolsar',
+        html:    `<p>Recibimos una solicitud para restablecer tu contraseña.</p>
+                  <p><a href="${link}">Elegir una contraseña nueva</a></p>
+                  <p>El enlace vence en 1 hora. Si no fuiste tú, ignora este correo.</p>`,
+      });
+    } catch (err) {
+      this.logger.error(`Error enviando correo de restablecimiento a ${to}:`, err);
+    }
   }
 }
 // ---------------------------------------------------------------------------
+// Rate limiting: el guard de throttler solo se aplica a este controlador.
+// Los límites por IP requieren TRUST_PROXY_HOPS tras Caddy (ver main.ts).
+// ---------------------------------------------------------------------------
+const AUTH_LIMITS = { short: { limit: 5, ttl: 1000 }, medium: { limit: 10, ttl: 10_000 }, long: { limit: 30, ttl: 60_000 } };
+
 @ApiTags('Auth')
 @Controller('auth')
+@UseGuards(ThrottlerGuard)
+@Throttle(AUTH_LIMITS)
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
@@ -340,9 +355,11 @@ export class AuthController {
   }
 
   @Post('logout')
-  @ApiOperation({ summary: 'Cerrar sesión' })
-  logoutHandler(@Body() body: { token?: string }) {
-    return this.authService.logout(body.token ?? '');
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cerrar sesión (revoca el refresh token)' })
+  logoutHandler(@Body() dto: LogoutDto) {
+    return this.authService.logout(dto);
   }
 
   @Post('refresh')
@@ -352,6 +369,23 @@ export class AuthController {
   refresh(@Body() dto: RefreshDto) {
     return this.authService.refresh(dto);
   }
+
+  @Post('forgot-password')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ short: { limit: 2, ttl: 1000 }, medium: { limit: 3, ttl: 10_000 }, long: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Envía un enlace para restablecer la contraseña' })
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto);
+  }
+
+  @Post('reset-password')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Establece una contraseña nueva con el token del correo' })
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -360,8 +394,17 @@ export class AuthController {
 import { Module } from '@nestjs/common';
 
 @Module({
+  imports: [
+    JwtModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (c: ConfigService) => ({
+        secret:      c.getOrThrow<string>('JWT_SECRET'),
+        signOptions: { algorithm: 'HS256' },
+      }),
+    }),
+  ],
   controllers: [AuthController],
-  providers:   [AuthService],
-  exports:     [AuthService],
+  providers:   [AuthService, CredentialsService, TokenService],
+  exports:     [AuthService, CredentialsService, TokenService],
 })
 export class AuthModule {}

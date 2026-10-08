@@ -561,7 +561,7 @@ import { SubscriptionsScheduler } from './subscriptions.scheduler';
   imports: [
     JwtModule.registerAsync({
       inject: [ConfigService],
-      useFactory: (c: ConfigService) => ({ secret: c.getOrThrow('SUPABASE_JWT_SECRET') }),
+      useFactory: (c: ConfigService) => ({ secret: c.getOrThrow('JWT_SECRET') }),
     }),
   ],
   controllers: [SubscriptionsController],

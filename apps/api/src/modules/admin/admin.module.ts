@@ -1,5 +1,7 @@
-import { createClient } from '@supabase/supabase-js';
 import { SupabaseRestClient } from '../../common/supabase-rest.client';
+import { randomBytes } from 'crypto';
+import { AuthModule } from '../auth/auth.module';
+import { CredentialsService, EmailTakenError } from '../auth/credentials.service';
 // =============================================================================
 // poolsar v0.2.2 — Módulo Admin
 // Cambios respecto a v0.1:
@@ -39,14 +41,12 @@ export class CreateRolPrivilegiadoDto {
 export class AdminService {
   private readonly logger = new Logger(AdminService.name);
   private readonly supabase: SupabaseRestClient;
-  private readonly supabaseAuth: ReturnType<typeof createClient>;
 
-  constructor(private readonly config: ConfigService) {
+  constructor(
+    private readonly config: ConfigService,
+    private readonly credentials: CredentialsService,
+  ) {
     this.supabase = new SupabaseRestClient(this.config);
-    this.supabaseAuth = createClient(
-      this.config.getOrThrow('GOTRUE_URL'),
-      this.config.getOrThrow('SERVICE_ROLE_KEY'),
-    );
   }
 
   // ---------------------------------------------------------------------------
@@ -187,42 +187,35 @@ export class AdminService {
   // ---------------------------------------------------------------------------
   async crearRolPrivilegiado(adminAuthId: string, dto: CreateRolPrivilegiadoDto) {
 
-    const gotrueUrl = this.config.getOrThrow('GOTRUE_URL');
-    const serviceKey = this.config.getOrThrow('SERVICE_ROLE_KEY');
-    const tempPassword = `Poolsar${Math.random().toString(36).slice(-8)}!`;
+    const tempPassword = `Poolsar${randomBytes(9).toString('base64url')}!`;
 
-    const authRes = await fetch(`${gotrueUrl}/admin/users`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${serviceKey}`,
-      },
-      body: JSON.stringify({
-        email: dto.email,
-        password: tempPassword,
-        email_confirm: true,
-        app_metadata: {
+    let authUser: { auth_id: string };
+    try {
+      authUser = await this.credentials.create({
+        email:       dto.email,
+        password:    tempPassword,
+        appMetadata: {
           user_role: dto.role,
           ...(dto.organizacionId ? { organizacion_id: dto.organizacionId } : {}),
         },
-      }),
-    });
-
-    const authUser = await authRes.json();
-    this.logger.log(`GoTrue response: ${authRes.status} ${JSON.stringify(authUser)}`);
-    if (!authRes.ok || !authUser?.id) {
-      throw new Error(authUser?.message ?? authUser?.msg ?? `GoTrue error ${authRes.status}`);
+      });
+    } catch (err) {
+      if (err instanceof EmailTakenError) throw new Error('El email ya está registrado.');
+      throw err;
     }
 
     const { data: user } = await this.supabase.from('users').insert({
-      auth_id: authUser.id,
-      email: dto.email,
+      auth_id: authUser.auth_id,
+      email: dto.email.trim().toLowerCase(),
       full_name: dto.fullName,
       role: dto.role,
       account_status: 'activo',
     }).select().single();
 
-    if (!user) throw new Error('Error creando perfil de usuario.');
+    if (!user) {
+      await this.credentials.remove(authUser.auth_id);
+      throw new Error('Error creando perfil de usuario.');
+    }
 
     if (dto.role === 'agente_policia') {
       await this.supabase.from('agentes_policia').insert({
@@ -241,18 +234,9 @@ export class AdminService {
         .update({ admin_user_id: user.id })
         .eq('id', dto.organizacionId);
       // Actualizar app_metadata con organizacion_id para el JWT
-      await fetch(`${gotrueUrl}/admin/users/${authUser.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${serviceKey}`,
-        },
-        body: JSON.stringify({
-          app_metadata: {
-            user_role: 'admin_organizacion',
-            organizacion_id: dto.organizacionId,
-          },
-        }),
+      await this.credentials.updateAppMetadata(authUser.auth_id, {
+        user_role: 'admin_organizacion',
+        organizacion_id: dto.organizacionId,
       });
     }
 
@@ -344,9 +328,10 @@ import { JwtModule } from '@nestjs/jwt';
 
 @Module({
   imports: [
+    AuthModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
-      useFactory: (c: ConfigService) => ({ secret: c.getOrThrow('SUPABASE_JWT_SECRET') }),
+      useFactory: (c: ConfigService) => ({ secret: c.getOrThrow('JWT_SECRET') }),
     }),
   ],
   controllers: [AdminController],

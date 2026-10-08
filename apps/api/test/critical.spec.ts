@@ -7,6 +7,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { AuthService } from '../src/modules/auth/auth.module';
+import { CredentialsService } from '../src/modules/auth/credentials.service';
+import { TokenService } from '../src/modules/auth/token.service';
 import { SosService } from '../src/modules/sos/sos.module';
 import { SubscriptionsService } from '../src/modules/subscriptions/subscriptions.module';
 import { getQueueToken } from '@nestjs/bull';
@@ -74,9 +76,20 @@ const mockQueue = { add: jest.fn().mockResolvedValue({}) };
 // ---------------------------------------------------------------------------
 // Suite: AuthService
 // ---------------------------------------------------------------------------
-// Mock global fetch para interceptar llamadas directas a GoTrue
-const mockFetch = jest.fn();
-global.fetch = mockFetch;
+const mockCredentials = {
+  create: jest.fn(),
+  verify: jest.fn(),
+  remove: jest.fn(),
+  findByEmail: jest.fn(),
+  setPassword: jest.fn(),
+};
+const mockTokens = {
+  issue: jest.fn(),
+  rotate: jest.fn(),
+  revoke: jest.fn(),
+  revokeAll: jest.fn(),
+};
+
 describe('AuthService', () => {
   let service: AuthService;
 
@@ -85,94 +98,61 @@ describe('AuthService', () => {
       providers: [
         AuthService,
         { provide: ConfigService, useValue: mockConfig },
+        { provide: CredentialsService, useValue: mockCredentials },
+        { provide: TokenService, useValue: mockTokens },
       ],
     }).compile();
 
     service = module.get<AuthService>(AuthService);
     jest.clearAllMocks();
+    for (const m of [...Object.values(mockCredentials), ...Object.values(mockTokens)]) m.mockReset();
+    mockSupabaseClient.from.mockReset().mockReturnThis();
+    mockSupabaseClient.single.mockReset();
   });
 
   describe('login', () => {
     it('retorna tokens cuando las credenciales son correctas', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        text: async () => JSON.stringify({
-          access_token: 'jwt-token-123',
-          refresh_token: 'refresh-123',
-          expires_in: 3600,
-          user: {
-            id: 'user-1',
-            email: 'test@test.com',
-            app_metadata: { user_role: 'conductor' },
-          },
-        }),
+      mockCredentials.verify.mockResolvedValue({
+        auth_id: 'user-1', email: 'test@test.com', app_metadata: { user_role: 'conductor' },
       });
-      mockSupabaseClient.single.mockResolvedValueOnce({
-        data: { id: 'public-user-1' }, error: null,
-      });
+      mockTokens.issue.mockResolvedValue({ accessToken: 'jwt-token-123', refreshToken: 'refresh-123', expiresIn: 3600 });
+      mockSupabaseClient.single.mockResolvedValueOnce({ data: { id: 'public-user-1' }, error: null });
+
       const result = await service.login({ email: 'test@test.com', password: 'pass1234' });
+
       expect(result.accessToken).toBe('jwt-token-123');
       expect(result.refreshToken).toBe('refresh-123');
+      expect(result.user).toEqual({
+        id: 'user-1', publicUserId: 'public-user-1', email: 'test@test.com', userRole: 'conductor',
+      });
     });
 
     it('lanza UnauthorizedException con credenciales incorrectas', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        text: async () => JSON.stringify({ error: 'invalid_grant' }),
-      });
+      mockCredentials.verify.mockResolvedValue(null);
       await expect(
-        service.login({ email: 'bad@test.com', password: 'wrong' })
+        service.login({ email: 'bad@test.com', password: 'wrongpass1' })
       ).rejects.toThrow('incorrectos');
+      expect(mockTokens.issue).not.toHaveBeenCalled();
     });
   });
 
   describe('register', () => {
-    beforeEach(() => { mockFetch.mockReset(); });
-
-    it('crea conductor con perfil extendido', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        text: async () => JSON.stringify({ id: 'auth-1', email: 'conductor@test.com' }),
-      });
-      mockSupabaseClient.from.mockReturnValue({
-        insert: jest.fn().mockReturnValue({
-          select: jest.fn().mockReturnValue({
-            single: jest.fn().mockResolvedValue({ data: { id: 'user-1' }, error: null }),
-          }),
-        }),
-        select: jest.fn().mockReturnValue({
-          eq: jest.fn().mockReturnValue({
-            single: jest.fn().mockResolvedValue({ data: { id: 'plan-1' }, error: null }),
-          }),
-        }),
-      });
-      const result = await service.register({
-        email: 'conductor@test.com', password: 'Pass1234!',
-        fullName: 'Carlos Test', role: 'conductor',
-      });
-      expect(result.message).toBeDefined();
-    });
-
-    it.skip('hace rollback si falla la creación del perfil', async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        text: async () => JSON.stringify({ id: 'auth-fail', email: 'fail@test.com' }),
-      });
-      // Restaurar cadena mockReturnThis y forzar error en single
-      mockSupabaseClient.from.mockReturnThis();
-      mockSupabaseClient.insert.mockReturnThis();
-      mockSupabaseClient.select.mockReturnThis();
-      mockSupabaseClient.single.mockResolvedValueOnce({ data: null, error: { message: 'DB error' } });
+    it('rechaza un email ya registrado', async () => {
+      const { EmailTakenError } = jest.requireActual('../src/modules/auth/credentials.service');
+      mockCredentials.create.mockRejectedValue(new EmailTakenError());
       await expect(
-        service.register({
-          email: 'fail@test.com', password: 'Pass1234!',
-          fullName: 'Test', role: 'conductor',
-        })
-      ).rejects.toThrow();
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining('/admin/users/auth-fail'),
-        expect.objectContaining({ method: 'DELETE' })
-      );
+        service.register({ email: 'dup@test.com', password: 'Pass1234!', fullName: 'Dup', role: 'pasajero' })
+      ).rejects.toThrow('ya está registrado');
+    });
+    // El registro completo (perfil, plan Free, rollback) se prueba contra Postgres
+    // real en src/modules/auth/auth.integration.spec.ts.
+  });
+
+  describe('forgotPassword', () => {
+    it('responde igual si el email no existe (no revela cuentas)', async () => {
+      mockCredentials.findByEmail.mockResolvedValue(null);
+      const r = await service.forgotPassword({ email: 'nadie@test.com' });
+      expect(r.message).toMatch(/Si el email está registrado/);
     });
   });
 });

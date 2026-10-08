@@ -458,7 +458,7 @@ import { JwtModule } from '@nestjs/jwt';
     JwtModule.registerAsync({
       inject:     [ConfigService],
       useFactory: (c: ConfigService) => ({
-        secret: c.getOrThrow('SUPABASE_JWT_SECRET'),
+        secret: c.getOrThrow('JWT_SECRET'),
       }),
     }),
   ],

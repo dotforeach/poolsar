@@ -15,6 +15,7 @@ import { ConfigService } from '@nestjs/config';
 import { ApiTags, ApiExcludeEndpoint } from '@nestjs/swagger';
 import { createHmac, timingSafeEqual } from 'crypto';
 import Redis from 'ioredis';
+import { redisConnection } from '../../common/redis.config';
 import { AuthModule, AuthService }   from '../auth/auth.module';
 import { RidesModule, RidesService } from '../rides/rides.module';
 
@@ -51,10 +52,7 @@ export class WhatsappService {
     private readonly authService: AuthService,
     private readonly ridesService: RidesService,
   ) {
-    this.redis = new Redis({
-      host: this.config.get('REDIS_HOST', 'localhost'),
-      port: this.config.get('REDIS_PORT', 6379),
-    });
+    this.redis = new Redis(redisConnection(this.config));
   }
 
   // ── Verificación del webhook (handshake + firma) ─────────────────────────

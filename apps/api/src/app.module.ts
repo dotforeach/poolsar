@@ -24,6 +24,7 @@ import { CalificacionesModule } from './modules/calificaciones/calificaciones.mo
 import { StorageModule }       from './modules/storage/storage.module';
 import { EmpresasModule }       from './modules/empresas/empresas.module';
 import { WhatsappModule }       from './modules/whatsapp/whatsapp.module';
+import { RealtimeModule }       from './modules/realtime/realtime.module';
 
 // Config
 import { appConfig }            from './config/app.config';
@@ -87,6 +88,7 @@ import { appConfig }            from './config/app.config';
     StorageModule,
     EmpresasModule,
     WhatsappModule,
+    RealtimeModule,
   ],
   controllers: [HealthController],
 })

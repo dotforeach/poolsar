@@ -9,6 +9,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ConfigService }        from '@nestjs/config';
 import { AppModule }            from './app.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
+import { RealtimeAdapter }      from './modules/realtime/realtime.module';
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
@@ -40,6 +41,8 @@ async function bootstrap(): Promise<void> {
     origin:      corsOrigins,
     credentials: true,
   });
+  // WebSocket (Socket.IO) con el mismo CORS; reemplaza a Supabase Realtime
+  app.useWebSocketAdapter(new RealtimeAdapter(app, corsOrigins));
 
   // ---------------------------------------------------------------------------
   // Validación global — rechaza cualquier DTO con campos desconocidos

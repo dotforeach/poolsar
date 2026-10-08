@@ -1,5 +1,31 @@
 # Changelog — poolsar
 
+## v0.3.0 — 2026-10-08 (rama `poolsar_monolitic`): arquitectura monolito, sin Supabase
+
+Ver el detalle, las decisiones y lo pendiente en [`docs/MIGRACION-MONOLITO.md`](docs/MIGRACION-MONOLITO.md).
+
+### Infraestructura
+- PostgreSQL 16 + PostGIS plano, Redis 7 y MinIO en `docker-compose.yml`; migraciones 000–023 corren desde una BD vacía
+- Un Dockerfile por app (api, web, web-admin, web-policia, web-empresa) con `turbo prune`; imagen de la API 1.1 GB → 447 MB
+- `infra/docker/docker-compose.prod.yml` + Caddy (HTTPS automático): caddy, postgres, migrate, redis, minio, influxdb, ntfy, api y paneles
+- `deploy.sh` con rollback automático, `backup.sh` verificado por restauración, `healthcheck.sh`; `GET /health/ready` (Postgres + Redis)
+- CI: tests de integración con Postgres/Redis/MinIO reales y build de las 5 imágenes
+
+### Backend
+- Capa de datos sobre `pg` con la interfaz de PostgREST (los módulos no cambian); embeds por claves foráneas
+- Autenticación propia: login, registro, refresh rotativo con detección de reuso, recuperación de contraseña, rate limiting en `/auth`
+- Tiempo real propio: `LISTEN/NOTIFY` → Socket.IO con la misma autorización que las políticas RLS
+- Endpoints nuevos: `GET /sos`, `/notificaciones`, `POST /rides/:id/ubicacion`, `GET /auth/reset-password`
+- Comando `create-admin` para crear el primer administrador; herramienta de importación de usuarios de GoTrue conservando contraseñas
+- Storage y Redis configurables (MinIO o S3); se corrigió que las colas Bull ignoraran `REDIS_URL`
+
+### Clientes
+- Paneles y apps móviles sin `supabase-js`; paquete `@poolsar/realtime`; refresh automático en móvil con renovación única
+- Cookie de sesión `poolsar-access-token`
+
+### Correcciones (ya existían)
+- Búsqueda de rides, registro de conductores, enum de métodos de pago, historial SOS, logout del admin, entre otras: ver la sección 3 del documento
+
 ## v0.2.1 — 2026-04-14 (parche)
 
 ### Onboarding del conductor

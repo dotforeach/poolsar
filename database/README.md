@@ -1,6 +1,6 @@
 # poolsar v0.1.0 — Base de Datos
 
-Stack: PostgreSQL 17 + PostGIS 3.5 + Supabase self-hosted
+Stack: PostgreSQL 16 + PostGIS 3.5 (plano; sin Supabase desde la rama poolsar_monolitic)
 
 ## Estructura de migraciones
 
@@ -51,7 +51,7 @@ psql $DATABASE_URL -f seeds/009_seed_desarrollo.sql
 
 ## Tablas críticas de seguridad
 
-- **sos_alertas**: monitoreada por agentes via Supabase Realtime. Datos del afectado
+- **sos_alertas**: monitoreada por agentes via WebSocket (LISTEN/NOTIFY, migración 023). Datos del afectado
   denormalizados para acceso inmediato sin joins adicionales.
 - **ubicaciones_tiempo_real**: se limpia automáticamente cada 24h.
   Los datos históricos se envían a InfluxDB 3 Core.

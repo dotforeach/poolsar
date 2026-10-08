@@ -1,10 +1,11 @@
 import { Stack }               from 'expo-router';
 import { useEffect, useState }  from 'react';
-import { View, ActivityIndicator } from 'react-native';
+import { View, ActivityIndicator, DeviceEventEmitter } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import AsyncStorage            from '@react-native-async-storage/async-storage';
 import * as SecureStore        from 'expo-secure-store';
 import { useAuthStore }        from '../store/auth.store';
+import { SESSION_EXPIRED_EVENT } from '../services/api.service';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -28,6 +29,15 @@ export default function RootLayout() {
     limpiarStorage()
       .then(() => restore())
       .finally(() => setIsReady(true));
+  }, []);
+
+  // El servidor invalidó la sesión (refresh rechazado): cerrar sesión; los layouts de
+  // (tabs) redirigen al login al dejar de estar autenticado.
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(SESSION_EXPIRED_EVENT, () => {
+      void useAuthStore.getState().logout();
+    });
+    return () => sub.remove();
   }, []);
 
   if (!isReady || isLoading) {

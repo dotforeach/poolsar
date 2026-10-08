@@ -199,7 +199,7 @@ export class PlanesService {
 
     const { data: suscripcion } = await this.supabase
       .from('suscripciones')
-      .select('id, stripe_subscription_id, plan_tipo')
+      .select('id, plan_tipo')
       .eq('conductor_id', conductor.id)
       .eq('estado', 'activa')
       .single();
@@ -207,13 +207,6 @@ export class PlanesService {
     if (!suscripcion) throw new NotFoundException('Sin suscripción activa.');
     if (suscripcion.plan_tipo === 'free') {
       throw new BadRequestException('Ya estás en el plan Free.');
-    }
-
-    // Cancelar en Stripe al final del período
-    if (suscripcion.stripe_subscription_id) {
-      await this.stripe.subscriptions.update(suscripcion.stripe_subscription_id, {
-        cancel_at_period_end: true,
-      });
     }
 
     // Registrar en DB (el scheduler lo convertirá a free al vencer)

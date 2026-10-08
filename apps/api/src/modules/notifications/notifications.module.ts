@@ -240,11 +240,14 @@ export class NotificationsService {
 @Processor('sos-notifications')
 export class SosNotificationProcessor {
   private readonly logger = new Logger(SosNotificationProcessor.name);
+  private readonly supabase: SupabaseRestClient;
 
   constructor(
     private readonly notificationsService: NotificationsService,
     private readonly config:               ConfigService,
-  ) {}
+  ) {
+    this.supabase = new SupabaseRestClient(this.config);
+  }
 
   @Process('notify-sos')
   async procesarNotificacionSos(job: Job<SosNotificationJob>): Promise<void> {
@@ -277,13 +280,7 @@ export class SosNotificationProcessor {
     }
 
     // 4. Marcar en DB que el contacto fue notificado
-    const { createClient: createSupa } = await import('@supabase/supabase-js');
-    const supabase = createSupa(
-      this.config.getOrThrow('SUPABASE_REST_URL'),
-      this.config.getOrThrow('SERVICE_ROLE_KEY'),
-    );
-
-    await supabase
+    await this.supabase
       .from('sos_alertas')
       .update({
         contacto_notificado:    true,

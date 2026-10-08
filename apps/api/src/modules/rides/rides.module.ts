@@ -13,7 +13,6 @@ import {
 
 import { ConfigService }                          from '@nestjs/config';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
-import { createClient, SupabaseClient }           from '@supabase/supabase-js';
 import {
   IsNumber, IsString, IsOptional, IsBoolean,
   IsISO8601, IsUUID, Min, Max,

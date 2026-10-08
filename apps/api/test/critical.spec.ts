@@ -41,6 +41,12 @@ jest.mock('@supabase/supabase-js', () => ({
   createClient: () => mockSupabaseClient,
 }));
 
+// El cliente de datos ya no habla HTTP con PostgREST sino SQL con pg: se aísla
+// aquí en lugar de simular sus llamadas a fetch.
+jest.mock('../src/common/supabase-rest.client', () => ({
+  SupabaseRestClient: jest.fn().mockImplementation(() => mockSupabaseClient),
+}));
+
 const mockConfig = {
   getOrThrow: jest.fn((key: string) => {
     const values: Record<string, string> = {
@@ -185,6 +191,10 @@ describe('AuthService', () => {
 
     service = module.get<SosService>(SosService);
     jest.clearAllMocks();
+    // clearAllMocks no borra implementaciones: el test de register deja un
+    // from().mockReturnValue(...) que contaminaría los de SOS.
+    mockSupabaseClient.from.mockReset().mockReturnThis();
+    mockSupabaseClient.single.mockReset();
   });
 
   describe('activarSos', () => {

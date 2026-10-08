@@ -88,47 +88,33 @@ export class UsersService {
   // Perfil propio
   // ---------------------------------------------------------------------------
   async getMiPerfil(authId: string) {
-    const restUrl = this.config.getOrThrow('SUPABASE_REST_URL');
-    const serviceKey = this.config.getOrThrow('SERVICE_ROLE_KEY');
-    const headers = {
-      Authorization: `Bearer ${serviceKey}`,
-      apikey: serviceKey,
-    };
-
     // Query principal sin joins para evitar ambiguedad de FK
-    const userRes = await fetch(
-      `${restUrl}/users?auth_id=eq.${authId}&select=*`,
-      { headers }
-    );
-    if (!userRes.ok) throw new NotFoundException('Perfil no encontrado.');
-    const users = await userRes.json();
-    if (!users || !users[0]) throw new NotFoundException('Perfil no encontrado.');
-    const user = users[0];
+    const { data: user, error } = await this.supabase
+      .from('users').select('*').eq('auth_id', authId).single();
+    if (error || !user) throw new NotFoundException('Perfil no encontrado.');
 
     // Queries paralelas para relaciones
-    const [conductorRes, pasajeroRes, docsRes, suscripcionesRes, contactosRes] = await Promise.all([
-      fetch(`${restUrl}/conductores?user_id=eq.${user.id}&select=*`, { headers }),
-      fetch(`${restUrl}/pasajeros?user_id=eq.${user.id}&select=*`, { headers }),
-      fetch(`${restUrl}/documentos_identidad?user_id=eq.${user.id}&select=id,tipo,estado,created_at`, { headers }),
-      fetch(`${restUrl}/suscripciones?user_id=eq.${user.id}&select=*&order=created_at.desc&limit=1`, { headers }),
-      fetch(`${restUrl}/contactos_emergencia?user_id=eq.${user.id}&select=*`, { headers }),
+    const [conductores, pasajeros, documentos, contactos] = await Promise.all([
+      this.supabase.from('conductores').select('*').eq('user_id', user.id),
+      this.supabase.from('pasajeros').select('*').eq('user_id', user.id),
+      this.supabase.from('documentos_identidad').select('id, tipo, estado, created_at').eq('user_id', user.id),
+      this.supabase.from('contactos_emergencia').select('*').eq('user_id', user.id),
     ]);
 
-    const [conductores, pasajeros, documentos_identidad, suscripciones, contactos_emergencia] = await Promise.all([
-      conductorRes.json(),
-      pasajeroRes.json(),
-      docsRes.json(),
-      suscripcionesRes.json(),
-      contactosRes.json(),
-    ]);
+    // suscripciones no tiene user_id: cuelga del conductor.
+    const conductorId = conductores.data?.[0]?.id;
+    const suscripciones = conductorId
+      ? await this.supabase.from('suscripciones').select('*').eq('conductor_id', conductorId)
+          .order('created_at', { ascending: false }).limit(1)
+      : { data: [] };
 
     return {
       ...user,
-      conductores:         conductores ?? [],
-      pasajeros:           pasajeros ?? [],
-      documentos_identidad: documentos_identidad ?? [],
-      suscripciones:       suscripciones ?? [],
-      contactos_emergencia: contactos_emergencia ?? [],
+      conductores:          conductores.data ?? [],
+      pasajeros:            pasajeros.data ?? [],
+      documentos_identidad: documentos.data ?? [],
+      suscripciones:        suscripciones.data ?? [],
+      contactos_emergencia: contactos.data ?? [],
     };
   }
   async actualizarPerfil(authId: string, dto: UpdateProfileDto) {

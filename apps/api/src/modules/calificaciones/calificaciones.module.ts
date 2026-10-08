@@ -168,23 +168,15 @@ export class CalificacionesService {
   }
 
   private async verificarPasajero(userId: string, rideId: string): Promise<boolean> {
-    const restUrl = this.config.getOrThrow('SUPABASE_REST_URL');
-    const serviceKey = this.config.getOrThrow('SERVICE_ROLE_KEY');
     // Primero obtener el pasajero_id del usuario
-    const pasajeroRes = await fetch(
-      `${restUrl}/pasajeros?user_id=eq.${userId}&select=id`,
-      { headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey } }
-    );
-    const pasajeros = pasajeroRes.ok ? await pasajeroRes.json() : [];
-    if (!pasajeros.length) return false;
-    const pasajeroId = pasajeros[0].id;
+    const { data: pasajero } = await this.supabase
+      .from('pasajeros').select('id').eq('user_id', userId).single();
+    if (!pasajero) return false;
     // Luego verificar si participó en el ride
-    const rideRes = await fetch(
-      `${restUrl}/ride_pasajeros?ride_id=eq.${rideId}&pasajero_id=eq.${pasajeroId}&abordado=eq.true&select=id`,
-      { headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey } }
-    );
-    const rows = rideRes.ok ? await rideRes.json() : [];
-    return rows.length > 0;
+    const { data: rows } = await this.supabase
+      .from('ride_pasajeros').select('id')
+      .eq('ride_id', rideId).eq('pasajero_id', pasajero.id).eq('abordado', true);
+    return (rows?.length ?? 0) > 0;
   }
 }
 

@@ -13,7 +13,6 @@ import { Injectable, Logger }                   from '@nestjs/common';
 import { ConfigService }                        from '@nestjs/config';
 import { InjectQueue }                          from '@nestjs/bull';
 import { Queue }                                from 'bullmq';
-import { createClient, SupabaseClient }         from '@supabase/supabase-js';
 import { IsNumber, IsOptional, IsString, IsUUID } from 'class-validator';
 
 import { JwtAuthGuard, RolesGuard, RequireRoles, JwtPayload, Public } from '../../common/guards/auth.guard';

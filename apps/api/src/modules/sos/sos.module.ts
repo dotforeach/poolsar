@@ -6,14 +6,16 @@ import { SupabaseRestClient } from '../../common/supabase-rest.client';
 // =============================================================================
 import {
   Controller, Post, Patch, Get,
-  Body, Param, UseGuards, HttpCode, HttpStatus,
+  Body, Param, Query, UseGuards, HttpCode, HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { Injectable, Logger }                   from '@nestjs/common';
 import { ConfigService }                        from '@nestjs/config';
+import { BadRequestException }                  from '@nestjs/common';
 import { InjectQueue }                          from '@nestjs/bull';
 import { Queue }                                from 'bullmq';
-import { IsNumber, IsOptional, IsString, IsUUID } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import { Type } from 'class-transformer';
 
 import { JwtAuthGuard, RolesGuard, RequireRoles, JwtPayload, Public } from '../../common/guards/auth.guard';
 import { LocationService } from './sos-location.service';
@@ -32,6 +34,25 @@ export class CreateSosRequestDto implements CreateSosDto {
 
   @IsNumber()
   lng!: number;
+}
+
+const SOS_ESTADOS = ['activo', 'atendido', 'falsa_alarma', 'cerrado'] as const;
+
+/** Filtros del listado para el dashboard de policía (antes era un select directo a la BD). */
+export class ListSosQueryDto {
+  /** Lista separada por comas: `activo,atendido`. */
+  @IsOptional() @IsString()
+  estados?: string;
+
+  /** Excluye un estado (el historial excluye `activo`). */
+  @IsOptional() @IsIn(SOS_ESTADOS)
+  excluirEstado?: (typeof SOS_ESTADOS)[number];
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200)
+  limit?: number;
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
+  offset?: number;
 }
 
 export class UpdateSosDto {
@@ -180,6 +201,27 @@ export class SosService {
     return data as SosAlerta;
   }
 
+  /** Listado paginado con total, para el dashboard y el historial de policía. */
+  async listarSos(q: ListSosQueryDto): Promise<{ data: SosAlerta[]; total: number }> {
+    const estados = (q.estados ?? '').split(',').map((e) => e.trim()).filter(Boolean);
+    const invalido = estados.find((e) => !(SOS_ESTADOS as readonly string[]).includes(e));
+    if (invalido) throw new BadRequestException(`Estado inválido: ${invalido}`);
+
+    const limit  = q.limit ?? 50;
+    const offset = q.offset ?? 0;
+    let query = this.supabase
+      .from('sos_alertas')
+      .select('*', { count: 'exact' })
+      .order('activado_en', { ascending: false })
+      .range(offset, offset + limit - 1);
+    if (estados.length) query = query.in('estado', estados);
+    if (q.excluirEstado) query = query.neq('estado', q.excluirEstado);
+
+    const { data, count, error } = await query;
+    if (error) throw new Error('Error obteniendo SOSs.');
+    return { data: (data ?? []) as SosAlerta[], total: count ?? 0 };
+  }
+
   async getSosActivos(): Promise<SosAlerta[]> {
     const { data, error } = await this.supabase
       .from('sos_alertas')
@@ -214,6 +256,13 @@ export class SosController {
     @Body() dto: CreateSosRequestDto,
   ): Promise<SosAlerta> {
     return this.sosService.activarSos(user.sub, user.user_role, dto);
+  }
+
+  @Get()
+  @RequireRoles('agente_policia', 'administrador')
+  @ApiOperation({ summary: 'Listar SOSs con filtros y paginación (dashboard e historial de policía)' })
+  async listar(@Query() query: ListSosQueryDto) {
+    return this.sosService.listarSos(query);
   }
 
   @Get('activos')

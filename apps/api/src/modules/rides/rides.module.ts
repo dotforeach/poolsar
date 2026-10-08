@@ -63,6 +63,14 @@ export class UpdateRideStatusDto {
   motivoCancelacion?: string;
 }
 
+export class RideLocationDto {
+  @IsNumber() @Min(-90)  @Max(90)  @Type(() => Number) lat!: number;
+  @IsNumber() @Min(-180) @Max(180) @Type(() => Number) lng!: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(400) @Type(() => Number) velocidadKmh?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(360) @Type(() => Number) rumbo?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(9999) @Type(() => Number) precisionM?: number;
+}
+
 export class RequestRideDto {
   @IsNumber() @Min(1) @Max(4) @Type(() => Number)
   asientos!: number;
@@ -255,6 +263,37 @@ export class RidesService {
 
     if (error) throw new NotFoundException('No se pudo actualizar el ride.');
     return data as Ride;
+  }
+
+  /**
+   * Posición GPS del conductor durante el ride. Se publica en tiempo real a los
+   * pasajeros (trigger NOTIFY → WebSocket). El conductor se toma del JWT:
+   * ya no se confía en un conductor_id enviado por el cliente.
+   */
+  async registrarUbicacion(rideId: string, conductorAuthId: string, dto: RideLocationDto): Promise<void> {
+    const publicUserId = await this.getPublicUserId(conductorAuthId);
+    const { data: ride } = await this.supabase
+      .from('rides')
+      .select('id, estado, conductores(id, user_id)')
+      .eq('id', rideId)
+      .single();
+    // se valida que el ride sea de este conductor
+    if (!ride || ride.conductores?.user_id !== publicUserId) {
+      throw new NotFoundException('Ride no encontrado.');
+    }
+    if (!['en_camino_pasajero', 'en_curso'].includes(ride.estado)) {
+      throw new BadRequestException('El ride no está activo.');
+    }
+    const { error } = await this.supabase.from('ubicaciones_tiempo_real').insert({
+      ride_id:       rideId,
+      conductor_id:  ride.conductores.id,
+      lat:           dto.lat,
+      lng:           dto.lng,
+      velocidad_kmh: dto.velocidadKmh ?? null,
+      rumbo:         dto.rumbo ?? null,
+      precision_m:   dto.precisionM ?? null,
+    });
+    if (error) throw new BadRequestException('No se pudo registrar la ubicación.');
   }
 
   /**
@@ -558,6 +597,18 @@ export class RidesController {
     @Body() dto: UpdateRideStatusDto,
   ) {
     return this.ridesService.actualizarEstado(id, user.sub, dto);
+  }
+
+  @Post(':id/ubicacion')
+  @RequireRoles('conductor')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Publicar la posición GPS del conductor (tiempo real para los pasajeros)' })
+  async ubicacion(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: RideLocationDto,
+  ): Promise<void> {
+    await this.ridesService.registrarUbicacion(id, user.sub, dto);
   }
 
   @Post(':id/solicitar')

@@ -4,7 +4,15 @@ import { SupabaseRestClient } from '../../common/supabase-rest.client';
 // Push (Ntfy), Email (Resend), SMS (BulkSMS para SOS).
 // Procesado asíncrono via BullMQ para no bloquear el request.
 // =============================================================================
-import { Injectable, Logger }    from '@nestjs/common';
+import {
+  Controller, Get, Patch, Post, Param, Query, UseGuards, HttpCode, HttpStatus,
+  Injectable, Logger, NotFoundException,
+} from '@nestjs/common';
+import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { JwtAuthGuard, RolesGuard, JwtPayload } from '../../common/guards/auth.guard';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ConfigService }         from '@nestjs/config';
 import { Processor, Process }    from '@nestjs/bull';
 import { Job }                   from 'bullmq';
@@ -295,17 +303,110 @@ export class SosNotificationProcessor {
 }
 
 // ---------------------------------------------------------------------------
+// API de notificaciones in-app (las apps antes leían/escribían la tabla directo)
+// ---------------------------------------------------------------------------
+export class ListNotificacionesQueryDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100)
+  limit?: number;
+}
+
+@Injectable()
+export class NotificacionesInboxService {
+  private readonly supabase: SupabaseRestClient;
+
+  constructor(private readonly config: ConfigService) {
+    this.supabase = new SupabaseRestClient(this.config);
+  }
+
+  /** El JWT trae el auth_id; las notificaciones cuelgan de public.users.id. */
+  private async publicUserId(authId: string): Promise<string> {
+    const { data } = await this.supabase.from('users').select('id').eq('auth_id', authId).single();
+    if (!data) throw new NotFoundException('Usuario no encontrado.');
+    return data.id;
+  }
+
+  async listar(authId: string, limit = 20) {
+    const userId = await this.publicUserId(authId);
+    const { data, error } = await this.supabase
+      .from('notificaciones')
+      .select('id, tipo, titulo, cuerpo, datos, leida, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error) throw new Error('Error obteniendo notificaciones.');
+    return data ?? [];
+  }
+
+  async marcarLeida(authId: string, id: string) {
+    const userId = await this.publicUserId(authId);
+    const { data } = await this.supabase
+      .from('notificaciones')
+      .update({ leida: true, leida_en: new Date().toISOString() })
+      .eq('id', id)
+      .eq('user_id', userId) // solo las propias
+      .select('id')
+      .single();
+    if (!data) throw new NotFoundException('Notificación no encontrada.');
+    return { id: data.id, leida: true };
+  }
+
+  async marcarTodasLeidas(authId: string) {
+    const userId = await this.publicUserId(authId);
+    const { data } = await this.supabase
+      .from('notificaciones')
+      .update({ leida: true, leida_en: new Date().toISOString() })
+      .eq('user_id', userId)
+      .eq('leida', false)
+      .select('id');
+    return { actualizadas: data?.length ?? 0 };
+  }
+}
+
+@ApiTags('Notificaciones')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller('notificaciones')
+export class NotificacionesController {
+  constructor(private readonly inbox: NotificacionesInboxService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Mis últimas notificaciones' })
+  listar(@CurrentUser() user: JwtPayload, @Query() q: ListNotificacionesQueryDto) {
+    return this.inbox.listar(user.sub, q.limit);
+  }
+
+  @Post('leer-todas')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Marcar todas mis notificaciones como leídas' })
+  leerTodas(@CurrentUser() user: JwtPayload) {
+    return this.inbox.marcarTodasLeidas(user.sub);
+  }
+
+  @Patch(':id/leida')
+  @ApiOperation({ summary: 'Marcar una notificación como leída' })
+  leer(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.inbox.marcarLeida(user.sub, id);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Module
 // ---------------------------------------------------------------------------
 import { Module }               from '@nestjs/common';
 import { BullModule }           from '@nestjs/bull';
+import { JwtModule }            from '@nestjs/jwt';
 
 @Module({
   imports: [
+    JwtModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (c: ConfigService) => ({ secret: c.getOrThrow('JWT_SECRET') }),
+    }),
     BullModule.registerQueue({ name: 'sos-notifications' }),
     BullModule.registerQueue({ name: 'email-notifications' }),
   ],
-  providers: [NotificationsService, SosNotificationProcessor],
+  controllers: [NotificacionesController],
+  providers: [NotificationsService, SosNotificationProcessor, NotificacionesInboxService],
   exports:   [NotificationsService],
 })
 export class NotificationsModule {}

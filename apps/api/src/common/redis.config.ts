@@ -39,3 +39,12 @@ export function redisConnection(config: Pick<ConfigService, 'get'>): RedisConnec
     ...(password ? { password } : {}),
   };
 }
+
+/**
+ * Opciones raíz de @nestjs/bull. OJO: Bull (a diferencia de BullMQ) lee la opción `redis`;
+ * pasar `connection` se ignora en silencio y la cola termina en localhost:6379 —que en
+ * desarrollo puede ser el Redis de OTRO proyecto, y en producción no existe.
+ */
+export function bullRootOptions(config: Pick<ConfigService, 'get'>) {
+  return { redis: redisConnection(config) };
+}

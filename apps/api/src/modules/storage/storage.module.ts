@@ -35,7 +35,9 @@ export class PresignRequestDto {
 //                    p. ej. https://storage.midominio.com. Si falta: MINIO_PUBLIC_HOST
 //                    (legado, http://<host>:9000) o el endpoint interno.
 //   MINIO_ACCESS_KEY / MINIO_SECRET_KEY   obligatorias en producción
-//   S3_REGION        región (S3 real)
+//   S3_REGION        región (S3 real). Por defecto us-east-1 (la de MinIO). Se fija siempre:
+//                    sin región el cliente consulta por red el endpoint público para
+//                    descubrirla y firmar dejaría de ser una operación local.
 //   STORAGE_AUTO_CREATE_BUCKETS=false     desactiva la creación de buckets al arrancar
 // ---------------------------------------------------------------------------
 export interface StorageEndpoint { host: string; port: number; ssl: boolean; origin: string }
@@ -44,7 +46,7 @@ export interface StorageConfig {
   public: StorageEndpoint;
   accessKey: string;
   secretKey: string;
-  region?: string;
+  region: string;
   autoCreateBuckets: boolean;
 }
 
@@ -74,7 +76,7 @@ export function resolveStorageConfig(get: (key: string) => string | undefined, e
     // Valores por defecto solo para desarrollo local con el MinIO del docker-compose
     accessKey: accessKey ?? 'poolsar_minio',
     secretKey: secretKey ?? 'poolsar_minio_pass',
-    ...(get('S3_REGION') ? { region: get('S3_REGION')! } : {}),
+    region: get('S3_REGION') || 'us-east-1',
     autoCreateBuckets: get('STORAGE_AUTO_CREATE_BUCKETS') !== 'false',
   };
 }
@@ -96,7 +98,7 @@ export class StorageService implements OnModuleInit {
 
   constructor(private readonly config: ConfigService) {
     this.cfg = resolveStorageConfig((k) => this.config.get<string>(k), this.config.get<string>('NODE_ENV'));
-    const common = { accessKey: this.cfg.accessKey, secretKey: this.cfg.secretKey, ...(this.cfg.region ? { region: this.cfg.region } : {}) };
+    const common = { accessKey: this.cfg.accessKey, secretKey: this.cfg.secretKey, region: this.cfg.region };
     // Cliente interno: operaciones desde el servidor (crear buckets)
     this.client = new MinioClient({ endPoint: this.cfg.internal.host, port: this.cfg.internal.port, useSSL: this.cfg.internal.ssl, ...common });
     // Cliente con el host público: la firma de la URL incluye ese host
@@ -109,7 +111,7 @@ export class StorageService implements OnModuleInit {
     for (const bucket of Object.values(BUCKETS)) {
       try {
         if (!(await this.client.bucketExists(bucket))) {
-          await this.client.makeBucket(bucket, this.cfg.region ?? '');
+          await this.client.makeBucket(bucket, this.cfg.region);
           this.logger.log(`Bucket creado: ${bucket}`);
         }
         // Solo los avatares son de lectura pública; documentos y vehículos son privados

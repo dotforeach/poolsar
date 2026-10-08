@@ -1,0 +1,23 @@
+# =============================================================================
+# poolsar — Grafana opcional (dashboards de telemetría sobre InfluxDB)
+#   docker compose -f docker-compose.prod.yml -f docker-compose.grafana.yml --env-file .env up -d
+# Requiere GRAFANA_PASSWORD en el .env. Se publica en https://grafana.<DOMAIN>.
+# =============================================================================
+services:
+  grafana:
+    image: grafana/grafana-oss:11.6.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?define GRAFANA_PASSWORD}
+      GF_SERVER_ROOT_URL: https://grafana.${DOMAIN}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_INSTALL_PLUGINS: grafana-influxdb-flux-datasource
+    volumes:
+      - poolsar_grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - influxdb
+    networks: [poolsar_net]
+
+volumes:
+  poolsar_grafana_data:

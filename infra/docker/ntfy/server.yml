@@ -5,7 +5,7 @@
 # =============================================================================
 
 # URL base del servidor (cambiar en producción)
-base-url: http://localhost:8082
+base-url: http://localhost:8082   # en producción lo fija NTFY_BASE_URL (docker-compose.prod.yml)
 
 # Puerto de escucha
 listen-http: :80

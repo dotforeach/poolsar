@@ -182,3 +182,6 @@ grafana/data/
 .env.*.local
 infra/docker/.env
 .next/
+
+# turbo prune (build de imágenes Docker)
+out/

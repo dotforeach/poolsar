@@ -7,7 +7,7 @@ import { ThrottlerModule }      from '@nestjs/throttler';
 import { ScheduleModule }       from '@nestjs/schedule';
 import { BullModule }           from '@nestjs/bull';
 import { HealthController }     from './health.controller';
-import { redisConnection }      from './common/redis.config';
+import { bullRootOptions }      from './common/redis.config';
 
 // Módulos de dominio
 import { AuthModule }           from './modules/auth/auth.module';
@@ -64,7 +64,7 @@ import { appConfig }            from './config/app.config';
       imports: [ConfigModule],
       inject:  [ConfigService],
       useFactory: (config: ConfigService): any => ({
-        connection: redisConnection(config),
+        ...bullRootOptions(config),
       }),
     }),
 

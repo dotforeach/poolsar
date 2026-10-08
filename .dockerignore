@@ -1,0 +1,22 @@
+# Contexto de build de Docker: solo código fuente, nunca dependencias, builds ni secretos
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/.turbo
+**/*.tsbuildinfo
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+!.env.*.example
+out
+.claude
+.codegraph
+docs
+**/.expo
+**/ios
+**/android
+apps/mobile-*
+**/*.md

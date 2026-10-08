@@ -4,6 +4,19 @@
 import { ConfigService } from '@nestjs/config';
 import { parseEndpoint, resolveStorageConfig, StorageService } from './storage.module';
 
+describe('StorageService — firmar es una operación local', () => {
+  it('genera la URL firmada aunque el endpoint público no sea alcanzable', async () => {
+    const env: Record<string, string> = {
+      MINIO_ENDPOINT: 'http://127.0.0.1:1', S3_PUBLIC_URL: 'https://storage.no-existe.invalid',
+      MINIO_ACCESS_KEY: 'a', MINIO_SECRET_KEY: 'b',
+    };
+    const storage = new StorageService({ get: (k: string, d?: unknown) => env[k] ?? d } as unknown as ConfigService);
+    const r = await storage.generarPresignedPut('u1', 'avatar', 'image/png');
+    expect(r.uploadUrl).toMatch(/^https:\/\/storage\.no-existe\.invalid\/poolsar-avatars\/users\/u1\/avatar-\d+\.png\?X-Amz-Algorithm=/);
+    expect(r.publicUrl).toMatch(/^https:\/\/storage\.no-existe\.invalid\/poolsar-avatars\//);
+  });
+});
+
 describe('resolveStorageConfig', () => {
   const cfg = (env: Record<string, string>, nodeEnv = 'development') => resolveStorageConfig((k) => env[k], nodeEnv);
 
@@ -37,7 +50,8 @@ describe('resolveStorageConfig', () => {
 
   it('STORAGE_AUTO_CREATE_BUCKETS=false y S3_REGION', () => {
     expect(cfg({ STORAGE_AUTO_CREATE_BUCKETS: 'false' }).autoCreateBuckets).toBe(false);
-    expect(cfg({ S3_REGION: 'us-east-1' }).region).toBe('us-east-1');
+    expect(cfg({ S3_REGION: 'eu-west-1' }).region).toBe('eu-west-1');
+    expect(cfg({}).region).toBe('us-east-1'); // siempre fija: firmar no debe hacer llamadas de red
   });
 });
 

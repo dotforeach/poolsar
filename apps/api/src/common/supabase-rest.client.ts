@@ -520,6 +520,11 @@ export class SupabaseRestClient {
     return p;
   }
 
+  /** Comprueba la conexión a Postgres (readiness). Lanza si no responde. */
+  async ping(): Promise<void> {
+    await this.pool.query('SELECT 1');
+  }
+
   /** Ejecuta varias operaciones en una transacción (nuevo; para migrar a lógica atómica). */
   async transaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();

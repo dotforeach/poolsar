@@ -1,177 +1,267 @@
 # =============================================================================
-# poolsar v0.1.0 — Docker Compose PRODUCCIÓN
-# Para desplegar en VPS (Hetzner, DigitalOcean, etc.)
-# Diferencias con docker-compose.yml (dev):
-#  - Imágenes con tags fijos (no :latest)
-#  - Sin hot-reload
-#  - Caddy como reverse proxy con HTTPS automático
-#  - Variables de entorno desde archivo .env (nunca en el compose)
-#  - Restart policies más agresivas
+# poolsar — Docker Compose de PRODUCCIÓN (arquitectura monolito, un solo host)
+# =============================================================================
+# Un contenedor por app (api + 3 paneles web) detrás de Caddy, con PostgreSQL+PostGIS,
+# Redis y MinIO en el mismo host. Sin Supabase. Pensado para una EC2 (o cualquier VPS).
+#
+#   cp .env.prod.example .env      # y completa los secretos (ver comentarios)
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+#
+# Orden de arranque: postgres → migrate (una vez) → api → paneles → caddy.
+# Opcionales:  -f docker-compose.grafana.yml     dashboards de telemetría (requiere GRAFANA_PASSWORD)
+#              --profile legacy                   apps/web (esqueleto duplicado de web-policia)
 # =============================================================================
 
 name: poolsar-prod
 
+x-restart: &restart
+  restart: unless-stopped
+
 services:
 
   # ---------------------------------------------------------------------------
-  # CADDY — HTTPS automático + reverse proxy
+  # CADDY — HTTPS automático (Let's Encrypt) + reverse proxy. Único con puertos publicados.
   # ---------------------------------------------------------------------------
   caddy:
+    <<: *restart
     image: caddy:2.9-alpine
-    container_name: poolsar_caddy_prod
-    restart: always
     ports:
-      - "80:80"
-      - "443:443"
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      DOMAIN: ${DOMAIN:?define DOMAIN (p. ej. poolsar.app)}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@${DOMAIN}}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - poolsar_caddy_data:/data
       - poolsar_caddy_config:/config
-    networks:
-      - poolsar_net
+    depends_on:
+      - api
+      - web-admin
+      - web-policia
+      - web-empresa
+    networks: [poolsar_net]
 
   # ---------------------------------------------------------------------------
-  # SUPABASE DB
+  # POSTGRESQL 16 + PostGIS 3.5
   # ---------------------------------------------------------------------------
-  supabase-db:
-    image: supabase/postgres:15.8.1.060
-    container_name: poolsar_db_prod
-    restart: always
+  postgres:
+    <<: *restart
+    image: postgis/postgis:16-3.5
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB:       ${POSTGRES_DB:-poolsar}
+      POSTGRES_USER: ${POSTGRES_USER:-poolsar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-poolsar}
     volumes:
       - poolsar_pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 15s
-      timeout:  5s
-      retries:  5
-    networks:
-      - poolsar_net
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [poolsar_net]
 
   # ---------------------------------------------------------------------------
-  # VALKEY
+  # MIGRACIONES — corren una vez por despliegue (idempotentes: database/migrations/*.sql)
+  # Es un servicio aparte para que varias réplicas de la API no compitan por migrar.
   # ---------------------------------------------------------------------------
-  valkey:
-    image: valkey/valkey:8.1-alpine
-    container_name: poolsar_valkey_prod
-    restart: always
-    command: valkey-server --save 300 1 --requirepass ${VALKEY_PASSWORD}
+  migrate:
+    image: postgis/postgis:16-3.5
+    working_dir: /
+    entrypoint: ["bash", "/scripts/db-migrate.sh"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-poolsar}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-poolsar}
     volumes:
-      - poolsar_valkey_data:/data
-    networks:
-      - poolsar_net
+      - ../../database/migrations:/database/migrations:ro
+      - ../../scripts/db-migrate.sh:/scripts/db-migrate.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [poolsar_net]
 
   # ---------------------------------------------------------------------------
-  # MINIO
+  # REDIS — colas (Bull), sesiones del bot de WhatsApp
+  # ---------------------------------------------------------------------------
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?define REDIS_PASSWORD}", "--appendonly", "yes", "--loglevel", "warning"]
+    volumes:
+      - poolsar_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$${REDIS_PASSWORD} redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    networks: [poolsar_net]
+
+  # ---------------------------------------------------------------------------
+  # MINIO — fotos y documentos (S3-compatible). En AWS puede sustituirse por S3:
+  # define S3_PUBLIC_URL / MINIO_ENDPOINT / claves en la API y elimina este servicio.
   # ---------------------------------------------------------------------------
   minio:
-    image: minio/minio:RELEASE.2025-04-08T15-41-24Z
-    container_name: poolsar_minio_prod
-    restart: always
+    <<: *restart
+    # minio/minio ya no se publica en Docker Hub ni Quay; Chainguard mantiene un build compatible.
+    image: cgr.dev/chainguard/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
     environment:
-      MINIO_ROOT_USER:     ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
-    command: server /data --console-address ":9001"
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?define MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?define MINIO_SECRET_KEY}
     volumes:
       - poolsar_minio_data:/data
-    networks:
-      - poolsar_net
+    networks: [poolsar_net]
 
   # ---------------------------------------------------------------------------
-  # INFLUXDB 3 CORE
+  # INFLUXDB 3 Core — telemetría de conducción (solo red interna, sin puerto publicado)
   # ---------------------------------------------------------------------------
   influxdb:
+    <<: *restart
     image: influxdb:3-core
-    container_name: poolsar_influxdb_prod
-    restart: always
+    command: ["influxdb3", "serve", "--node-id", "poolsar", "--object-store", "file", "--data-dir", "/var/lib/influxdb3", "--without-auth"]
     volumes:
       - poolsar_influx_data:/var/lib/influxdb3
-    networks:
-      - poolsar_net
+    networks: [poolsar_net]
 
   # ---------------------------------------------------------------------------
-  # GRAFANA
-  # ---------------------------------------------------------------------------
-  grafana:
-    image: grafana/grafana-oss:11.6.1
-    container_name: poolsar_grafana_prod
-    restart: always
-    environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
-      GF_SERVER_ROOT_URL:         https://${DOMAIN}/grafana
-      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
-      GF_USERS_ALLOW_SIGN_UP:     "false"
-    volumes:
-      - poolsar_grafana_data:/var/lib/grafana
-      - ../docker/grafana/provisioning:/etc/grafana/provisioning:ro
-    networks:
-      - poolsar_net
-
-  # ---------------------------------------------------------------------------
-  # NTFY
+  # NTFY — push notifications self-hosted
   # ---------------------------------------------------------------------------
   ntfy:
+    <<: *restart
     image: binwiederhier/ntfy:v2.11.0
-    container_name: poolsar_ntfy_prod
-    restart: always
     command: serve
+    environment:
+      NTFY_BASE_URL: https://ntfy.${DOMAIN}
     volumes:
       - poolsar_ntfy_data:/var/lib/ntfy
-      - ../docker/ntfy/server.yml:/etc/ntfy/server.yml:ro
-    networks:
-      - poolsar_net
+      - ./ntfy/server.yml:/etc/ntfy/server.yml:ro
+    networks: [poolsar_net]
 
   # ---------------------------------------------------------------------------
-  # NESTJS API
+  # API (NestJS)
   # ---------------------------------------------------------------------------
   api:
-    image: poolsar-api:0.1.0   # build con: docker build -f apps/api/Dockerfile.prod -t poolsar-api:0.1.0 .
-    container_name: poolsar_api_prod
-    restart: always
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    image: poolsar-api:${TAG:-latest}
     environment:
-      NODE_ENV:            production
-      PORT:                4001
-      DATABASE_URL:        postgresql://postgres:${POSTGRES_PASSWORD}@supabase-db:5432/${POSTGRES_DB:-poolsar}
-      REDIS_URL:           redis://:${VALKEY_PASSWORD}@valkey:6379
-      SUPABASE_URL:        http://supabase-rest:3000
-      SUPABASE_REST_URL:   http://supabase-rest:3000
-      GOTRUE_URL:          http://supabase-auth:9999
-      SUPABASE_JWT_SECRET: ${JWT_SECRET}
-      SERVICE_ROLE_KEY:    ${SERVICE_ROLE_KEY}
-      ANON_KEY:            ${ANON_KEY}
-      CORS_ORIGINS:        ${CORS_ORIGINS}
-      INFLUXDB_URL:        http://influxdb:8086
-      INFLUXDB_TOKEN:      ${INFLUXDB_TOKEN}
-      INFLUXDB_ORG:        poolsar
-      INFLUXDB_BUCKET:     telemetria
-      MINIO_ENDPOINT:      http://minio:9000
-      MINIO_ACCESS_KEY:    ${MINIO_ROOT_USER}
-      MINIO_SECRET_KEY:    ${MINIO_ROOT_PASSWORD}
-      MINIO_PUBLIC_HOST:   ${MINIO_PUBLIC_HOST}
-      NTFY_URL:            http://ntfy:80
-      RESEND_API_KEY:      ${RESEND_API_KEY}
-      RESEND_API_KEY:      ${RESEND_API_KEY}
-      NTFY_URL:            http://ntfy:80
-      CORS_ORIGINS:        https://${DOMAIN}
+      NODE_ENV: production
+      PORT: 4001
+      TRUST_PROXY_HOPS: 1            # detrás de Caddy: IP real del cliente para el rate limiting
+      DATABASE_URL: postgresql://${POSTGRES_USER:-poolsar}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-poolsar}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      JWT_SECRET: ${JWT_SECRET:?define JWT_SECRET (openssl rand -hex 32)}
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-3600}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
+      CORS_ORIGINS: https://admin.${DOMAIN},https://policia.${DOMAIN},https://empresa.${DOMAIN}
+      API_PUBLIC_URL: https://api.${DOMAIN}
+      SITE_URL: https://policia.${DOMAIN}
+      WEB_ADMIN_URL: https://admin.${DOMAIN}
+      # Almacenamiento
+      MINIO_ENDPOINT: http://minio:9000
+      S3_PUBLIC_URL: https://storage.${DOMAIN}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      # Telemetría y push
+      INFLUXDB_URL: http://influxdb:8181
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN:-sin-auth}
+      INFLUXDB_BUCKET: telemetria
+      NTFY_URL: http://ntfy:80
+      # Correo
+      RESEND_API_KEY: ${RESEND_API_KEY:?define RESEND_API_KEY}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-noreply@poolsar.app}
+      # Integraciones (se validan al usarlas; deja vacío lo que aún no contratas)
+      WOMPI_BASE_URL: ${WOMPI_BASE_URL:-}
+      WOMPI_PUBLIC_KEY: ${WOMPI_PUBLIC_KEY:-}
+      WOMPI_PRIVATE_KEY: ${WOMPI_PRIVATE_KEY:-}
+      YAPPY_CLIENT_ID: ${YAPPY_CLIENT_ID:-}
+      YAPPY_CLIENT_SECRET: ${YAPPY_CLIENT_SECRET:-}
+      YAPPY_MERCHANT_URL: ${YAPPY_MERCHANT_URL:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      WHATSAPP_CLOUD_API_TOKEN: ${WHATSAPP_CLOUD_API_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      BULKSMS_TOKEN: ${BULKSMS_TOKEN:-}
+      EFACTURA_SANDBOX: ${EFACTURA_SANDBOX:-true}
+      EFACTURA_API_KEY: ${EFACTURA_API_KEY:-}
+      EFACTURA_EMISOR_RUC: ${EFACTURA_EMISOR_RUC:-}
+      EFACTURA_EMISOR_DV: ${EFACTURA_EMISOR_DV:-}
+      EFACTURA_PUNTO_FACTURACION: ${EFACTURA_PUNTO_FACTURACION:-}
     depends_on:
-      supabase-db:
+      migrate:
+        condition: service_completed_successfully
+      redis:
         condition: service_healthy
-    networks:
-      - poolsar_net
+      minio:
+        condition: service_started
+    networks: [poolsar_net]
+
+  # ---------------------------------------------------------------------------
+  # PANELES WEB (Next.js standalone). API_INTERNAL_URL y NEXT_PUBLIC_* se fijan al
+  # construir la imagen: cambiarlos exige `up -d --build`.
+  # ---------------------------------------------------------------------------
+  web-admin:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: apps/web-admin/Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:4001
+    image: poolsar-web-admin:${TAG:-latest}
+    depends_on: [api]
+    networks: [poolsar_net]
+
+  web-policia:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: apps/web-policia/Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:4001
+        NEXT_PUBLIC_REALTIME_URL: https://api.${DOMAIN}
+    image: poolsar-web-policia:${TAG:-latest}
+    depends_on: [api]
+    networks: [poolsar_net]
+
+  web-empresa:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: apps/web-empresa/Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:4001
+    image: poolsar-web-empresa:${TAG:-latest}
+    depends_on: [api]
+    networks: [poolsar_net]
+
+  web:
+    <<: *restart
+    profiles: [legacy]
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:4001
+        NEXT_PUBLIC_API_URL: https://api.${DOMAIN}
+        NEXT_PUBLIC_REALTIME_URL: https://api.${DOMAIN}
+    image: poolsar-web:${TAG:-latest}
+    depends_on: [api]
+    networks: [poolsar_net]
 
 volumes:
   poolsar_pg_data:
-  poolsar_valkey_data:
+  poolsar_redis_data:
   poolsar_minio_data:
   poolsar_influx_data:
-  poolsar_grafana_data:
   poolsar_ntfy_data:
   poolsar_caddy_data:
   poolsar_caddy_config:
 
 networks:
   poolsar_net:
-    driver: bridge
-    name:   poolsar_network_prod
+    name: poolsar_network_prod

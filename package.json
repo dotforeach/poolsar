@@ -20,17 +20,13 @@
     "typecheck": "pnpm --recursive typecheck",
     "db:migrate": "bash scripts/db-migrate.sh",
     "db:seed": "bash scripts/db-seed.sh",
-    "infra:up": "docker compose -f infra/docker/docker-compose.yml up -d",
-    "infra:down": "docker compose -f infra/docker/docker-compose.yml down",
-    "infra:logs": "docker compose -f infra/docker/docker-compose.yml logs -f"
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "infra:logs": "docker compose logs -f",
+    "test:integration": "bash scripts/test-integration.sh"
   },
   "workspaces": [
     "apps/*",
     "packages/*"
-  ],
-  "dependencies": {
-    "@react-native-async-storage/async-storage": "^2.2.0",
-    "lucide-react-native": "^1.16.0",
-    "zustand": "^5.0.13"
-  }
+  ]
 }

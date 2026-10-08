@@ -1,40 +1,63 @@
 # =============================================================================
-# poolsar v0.1.0 — Caddyfile
-# HTTPS automático vía Let's Encrypt.
-# Reemplaza TU_DOMINIO.COM por tu dominio real.
+# poolsar — Caddyfile (monolito). HTTPS automático con Let's Encrypt.
+# DOMAIN y ACME_EMAIL llegan por variables de entorno del servicio caddy.
+# Los registros DNS api./admin./policia./empresa./storage./ntfy./grafana.<DOMAIN>
+# deben apuntar a la IP del servidor.
 # =============================================================================
-
-# API Backend
-api.TU_DOMINIO.COM {
-  reverse_proxy api:4001
-  header {
-    X-Frame-Options "DENY"
-    X-Content-Type-Options "nosniff"
-    Strict-Transport-Security "max-age=31536000; includeSubDomains"
-  }
+{
+	email {$ACME_EMAIL}
 }
 
-# Dashboard Admin / Moderador
-admin.TU_DOMINIO.COM {
-  reverse_proxy web-admin:3010
+(seguridad) {
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
 }
 
-# Dashboard Policial
-policia.TU_DOMINIO.COM {
-  reverse_proxy web-policia:3020
+# API REST + WebSocket (/api/v1/realtime). reverse_proxy maneja el upgrade solo.
+api.{$DOMAIN} {
+	import seguridad
+	header X-Frame-Options "DENY"
+	reverse_proxy api:4001
 }
 
-# Grafana (telemetría — acceso restringido)
-grafana.TU_DOMINIO.COM {
-  reverse_proxy grafana:3000
+admin.{$DOMAIN} {
+	import seguridad
+	header X-Frame-Options "DENY"
+	reverse_proxy web-admin:3010
 }
 
-# MinIO Storage (API)
-storage.TU_DOMINIO.COM {
-  reverse_proxy minio:9000
+policia.{$DOMAIN} {
+	import seguridad
+	header X-Frame-Options "DENY"
+	reverse_proxy web-policia:3020
 }
 
-# Ntfy Push (solo para notificaciones internas)
-ntfy.TU_DOMINIO.COM {
-  reverse_proxy ntfy:80
+empresa.{$DOMAIN} {
+	import seguridad
+	header X-Frame-Options "DENY"
+	reverse_proxy web-empresa:3030
+}
+
+# Subidas/descargas directas a MinIO con URLs firmadas (S3_PUBLIC_URL)
+storage.{$DOMAIN} {
+	import seguridad
+	reverse_proxy minio:9000 {
+		# La firma V4 incluye el Host: debe llegar tal cual lo vio el cliente
+		header_up Host {host}
+	}
+}
+
+ntfy.{$DOMAIN} {
+	import seguridad
+	reverse_proxy ntfy:80
+}
+
+# Solo si se levanta docker-compose.grafana.yml
+grafana.{$DOMAIN} {
+	import seguridad
+	reverse_proxy grafana:3000
 }

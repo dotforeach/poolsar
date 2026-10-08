@@ -1,44 +1,50 @@
 #!/usr/bin/env bash
 # =============================================================================
-# poolsar — deploy.sh
-# Ejecutado en el servidor por el CI/CD de GitLab.
-# Variables inyectadas por SSH: REGISTRY_USER, REGISTRY_PASSWORD,
-# CI_REGISTRY, IMAGE_API, IMAGE_TAG
+# poolsar — deploy.sh (se ejecuta EN el servidor)
+# Actualiza el código, reconstruye las imágenes, aplica migraciones (servicio
+# `migrate`) y reinicia. Si la API no queda lista, vuelve a la versión anterior.
+#
+#   cd /opt/poolsar && bash infra/scripts/deploy.sh [rama-o-tag]
+#
+# Requisitos: git, docker compose v2 y infra/docker/.env (ver .env.prod.example).
 # =============================================================================
-set -e
+set -euo pipefail
 
-cd /opt/poolsar
+REF="${1:-}"
+cd "$(dirname "$0")/../.."                      # raíz del repo
+COMPOSE=(docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env)
 
-echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+[[ -f infra/docker/.env ]] || { echo "Falta infra/docker/.env (copia .env.prod.example)"; exit 1; }
 
-        # Ejecutar migraciones pendientes
-        echo "Ejecutando migraciones..."
-        docker exec poolsar_db_prod psql           postgresql://postgres:$POSTGRES_PASSWORD@localhost:5432/poolsar           -c "SELECT 1" > /dev/null 2>&1 &&         bash database/migrate.sh || echo "Warning: migraciones fallaron, continúa el deploy"
+echo "▶ Actualizando código..."
+git fetch --prune origin
+if [[ -n "$REF" ]]; then git checkout "$REF"; fi
+git pull --ff-only || true                      # en un tag/commit fijo no hay upstream
 
-docker pull "$IMAGE_API:latest"
+# Respaldo de las imágenes actuales para poder volver atrás
+for img in api web-admin web-policia web-empresa; do
+  docker image inspect "poolsar-$img:latest" >/dev/null 2>&1 && docker tag "poolsar-$img:latest" "poolsar-$img:previous" || true
+done
 
-docker compose \
-  --file infra/docker/docker-compose.prod.yml \
-  --env-file infra/docker/.env \
-  up -d --no-deps api
+echo "▶ Construyendo y levantando (migrate corre antes que la API)..."
+"${COMPOSE[@]}" up -d --build --remove-orphans
 
-echo "Esperando que el API responda..."
-for i in $(seq 1 12); do
-  if docker exec poolsar_api_prod wget -qO- http://localhost:4001/api/v1/health > /dev/null 2>&1; then
-    echo "API saludable."
-    break
-  fi
-  if [ "$i" -eq 12 ]; then
-    echo "Health check falló — revirtiendo..."
-    docker compose \
-      --file infra/docker/docker-compose.prod.yml \
-      --env-file infra/docker/.env \
-      up -d --no-deps --pull never api
-    exit 1
-  fi
+echo "▶ Esperando a que la API esté lista (Postgres + Redis)..."
+LISTA=false
+for i in $(seq 1 30); do
+  if "${COMPOSE[@]}" exec -T api wget -qO- http://127.0.0.1:4001/api/v1/health/ready >/dev/null 2>&1; then LISTA=true; break; fi
   sleep 5
 done
 
-docker image prune -f
-docker logout "$CI_REGISTRY"
-echo "Deploy completado: $IMAGE_TAG"
+if [[ "$LISTA" != "true" ]]; then
+  echo "✗ La API no quedó lista. Registros recientes:"
+  "${COMPOSE[@]}" logs --tail 40 api || true
+  if docker image inspect poolsar-api:previous >/dev/null 2>&1; then
+    echo "↩ Volviendo a la versión anterior..."
+    TAG=previous "${COMPOSE[@]}" up -d --no-build
+  fi
+  exit 1
+fi
+
+docker image prune -f >/dev/null
+echo "✔ Despliegue completado: $(git rev-parse --short HEAD)"

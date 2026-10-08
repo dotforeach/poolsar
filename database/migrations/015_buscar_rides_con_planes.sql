@@ -83,7 +83,7 @@ BEGIN
     -- Plan del conductor (desde suscripción activa)
     COALESCE(s.plan_tipo::TEXT, 'free') AS conductor_plan,
     -- Verificado: antecedentes + licencia
-    (c.antecedentes_verificados AND c.licencia_verificada) AS conductor_verificado,
+    (c.antecedentes_verificados AND c.licencia_verificada = 'aprobado') AS conductor_verificado,
     -- Vehículo
     v.marca AS vehiculo_marca, v.modelo AS vehiculo_modelo,
     v.color AS vehiculo_color,  v.placa  AS vehiculo_placa
@@ -112,7 +112,7 @@ BEGIN
     -- 1. Conductores Pro primero (prioridad_busqueda = true)
     COALESCE(p_plan.prioridad_busqueda, FALSE) DESC,
     -- 2. Conductores verificados antes que no verificados
-    (c.antecedentes_verificados AND c.licencia_verificada) DESC,
+    (c.antecedentes_verificados AND c.licencia_verificada = 'aprobado') DESC,
     -- 3. Por proximidad
     distancia_origen_m ASC,
     -- 4. Por hora de salida

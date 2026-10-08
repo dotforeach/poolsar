@@ -23,6 +23,7 @@ import { PlanesModule }         from './modules/planes/planes.module';
 import { CalificacionesModule } from './modules/calificaciones/calificaciones.module';
 import { StorageModule }       from './modules/storage/storage.module';
 import { EmpresasModule }       from './modules/empresas/empresas.module';
+import { WhatsappModule }       from './modules/whatsapp/whatsapp.module';
 
 // Config
 import { appConfig }            from './config/app.config';
@@ -85,6 +86,7 @@ import { appConfig }            from './config/app.config';
     CalificacionesModule,
     StorageModule,
     EmpresasModule,
+    WhatsappModule,
   ],
   controllers: [HealthController],
 })

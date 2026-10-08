@@ -766,6 +766,13 @@ export class EmpresasController {
         return this.empresasService.getEmpresaPorAuthId(user.sub);
     }
 
+    @Get('conductores-disponibles')
+    @RequireRoles('administrador', 'empresa')
+    @ApiOperation({ summary: 'Listar conductores verificados disponibles para asignar a rutas' })
+    getConductoresDisponibles() {
+        return this.empresasService.getConductoresDisponibles();
+    }
+
     @Get(':id')
     @RequireRoles('administrador', 'empresa')
     @ApiOperation({ summary: 'Ver detalle de una empresa' })
@@ -824,14 +831,7 @@ export class EmpresasController {
 
     // ── Rutas Fijas ───────────────────────────────────────────────────────────
 
-    @Get('conductores-disponibles')
-  @RequireRoles('administrador', 'empresa')
-  @ApiOperation({ summary: 'Listar conductores verificados disponibles para asignar a rutas' })
-  getConductoresDisponibles() {
-    return this.empresasService.getConductoresDisponibles();
-  }
-
-  @Post(':id/rutas')
+    @Post(':id/rutas')
     @HttpCode(HttpStatus.CREATED)
     @RequireRoles('administrador', 'empresa')
     @ApiOperation({ summary: 'Crear ruta fija para empresa' })

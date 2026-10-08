@@ -17,6 +17,7 @@ import {
   MinLength, MaxLength,
 } from 'class-validator';
 import { Public }                   from '../../common/guards/auth.guard';
+import { randomBytes }              from 'crypto';
 type UserRole = 'conductor' | 'pasajero' | 'admin' | 'policia' | 'empresa' | 'agente_policia' | 'administrador' | 'moderador';
 
 // ---------------------------------------------------------------------------
@@ -163,6 +164,82 @@ export class AuthService {
       });
       throw new BadRequestException(err.message || 'Error creando perfil de usuario.');
     }
+  }
+
+  /**
+   * Registro de pasajero iniciado desde el bot de WhatsApp — no hay email/password,
+   * el número de WhatsApp es la identidad. Mismo flujo de 3 pasos que register(),
+   * con email sintético y password aleatoria (el usuario nunca hace login por email).
+   */
+  async registrarPasajeroDesdeWhatsapp(telefono: string, nombreCompleto: string): Promise<{ authId: string; userId: string }> {
+    const gotrueUrl  = this.config.getOrThrow('GOTRUE_URL');
+    const serviceKey = this.config.getOrThrow('SERVICE_ROLE_KEY');
+    const email       = `wa-${telefono.replace(/[^\d]/g, '')}@bot.poolsar.app`;
+
+    const gotrueRes = await fetch(`${gotrueUrl}/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${serviceKey}`,
+        'apikey': serviceKey,
+      },
+      body: JSON.stringify({
+        email,
+        password:      randomBytes(24).toString('hex'),
+        phone:         telefono,
+        email_confirm: true,
+        app_metadata:  { user_role: 'pasajero' },
+        user_metadata: { full_name: nombreCompleto, origen: 'whatsapp_bot' },
+      }),
+    });
+    const gotrueText = await gotrueRes.text();
+    if (!gotrueRes.ok) {
+      const gotrueErr = gotrueText ? JSON.parse(gotrueText) : { msg: 'Error GoTrue' };
+      throw new BadRequestException(gotrueErr.msg || 'Error creando usuario.');
+    }
+    const authData = JSON.parse(gotrueText);
+
+    try {
+      const { data: publicUser, error: userError } = await this.supabase
+        .from('users')
+        .insert({
+          auth_id:        authData.id,
+          role:           'pasajero',
+          email,
+          phone:          telefono,
+          phone_verified: true,
+          full_name:      nombreCompleto,
+          account_status: 'activo',
+        })
+        .select()
+        .single();
+      if (userError) throw new Error(userError.message);
+
+      await this.supabase.from('pasajeros').insert({ user_id: publicUser.id });
+
+      this.logger.log(`Nuevo pasajero registrado vía WhatsApp: ${telefono}`);
+      return { authId: authData.id, userId: publicUser.id };
+    } catch (err: any) {
+      // Rollback: eliminar usuario de GoTrue si falla la creación del perfil
+      await fetch(`${gotrueUrl}/admin/users/${authData.id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${serviceKey}`, 'apikey': serviceKey },
+      });
+      throw new BadRequestException(err.message || 'Error creando perfil de usuario.');
+    }
+  }
+
+  /**
+   * Resuelve si un número de teléfono ya tiene cuenta — usado por el bot de WhatsApp
+   * para decidir entre onboarding y continuar directo al flujo de pedir ride.
+   */
+  async buscarPorTelefono(telefono: string): Promise<{ authId: string; userId: string } | null> {
+    const { data } = await this.supabase
+      .from('users')
+      .select('id, auth_id')
+      .eq('phone', telefono)
+      .single();
+    return data ? { authId: data.auth_id, userId: data.id } : null;
   }
 
   async login(dto: LoginDto) {

@@ -33,8 +33,9 @@ export default function ReportesPage() {
       setEmpresa(emp);
 
       const [year, month] = mesSeleccionado.split('-').map(Number);
-      const ini = new Date(year, month - 1, 1).toISOString().split('T')[0];
-      const fin = new Date(year, month, 0).toISOString().split('T')[0];
+      const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const ini = fmt(new Date(year, month - 1, 1));
+      const fin = fmt(new Date(year, month, 0));
 
       const [res, r] = await Promise.all([
         fetchApi<any>(`/empresas/${emp.id}/resumen-uso?inicio=${ini}&fin=${fin}`),
@@ -105,7 +106,7 @@ export default function ReportesPage() {
       {/* Rutas del período */}
       <div style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: '12px', overflow: 'hidden', marginBottom: '20px' }}>
         <div style={{ padding: '16px 20px', borderBottom: '1px solid #F3F4F6' }}>
-          <p style={{ fontSize: '14px', fontWeight: 600, color: '#111', margin: 0 }}>Rutas activas</p>
+          <p style={{ fontSize: '14px', fontWeight: 600, color: '#111', margin: 0 }}>Rutas del período</p>
         </div>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
           <thead>
@@ -164,10 +165,12 @@ export default function ReportesPage() {
             `Tasa de cumplimiento,${Number(tasaCumplimiento).toFixed(1)}%`,
           ].join('\n');
           const blob = new Blob([csv], { type: 'text/csv' });
+          const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
+          a.href = url;
           a.download = `reporte-${mes}.csv`;
           a.click();
+          URL.revokeObjectURL(url);
         }}
           style={{ padding: '7px 14px', background: '#111', color: '#fff', border: 'none', borderRadius: '7px', fontSize: '12px', cursor: 'pointer' }}>
           ↓ Exportar CSV

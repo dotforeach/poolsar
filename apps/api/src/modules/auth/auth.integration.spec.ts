@@ -64,6 +64,9 @@ suite('Auth propia (HTTP + Postgres)', () => {
     db = new SupabaseRestClient({ getOrThrow: () => url } as any);
   });
   afterAll(async () => {
+    // audit_log referencia a users sin cascada: se borra primero lo creado por las pruebas
+    const { data: ids } = await db.from('users').select('id').like('email', 'it-*@poolsar.test');
+    if (ids?.length) await db.from('audit_log').delete().in('usuario_id', ids.map((u: any) => u.id));
     await db.from('users').delete().like('email', 'it-*@poolsar.test');
     await db.from('auth_credentials').delete().like('email', 'it-*@poolsar.test');
     await app.close();

@@ -10,12 +10,11 @@ import { WebView }       from 'react-native-webview';
 import { Asset }         from 'expo-asset';
 import * as FileSystem   from 'expo-file-system/legacy';
 import * as Location     from 'expo-location';
-import { createClient }  from '@supabase/supabase-js';
+import { joinRide, leaveRide } from '@poolsar/realtime';
 import { useAuthStore }  from '../../store/auth.store';
-import { apiClient }     from '../../services/api.service';
+import { ridesService }  from '../../services/api.service';
+import { getRealtime }   from '../../services/realtime.service';
 
-const SUPABASE_URL  = process.env['EXPO_PUBLIC_SUPABASE_URL']!;
-const SUPABASE_KEY  = process.env['EXPO_PUBLIC_SUPABASE_ANON_KEY']!;
 const MAPTILER_KEY  = process.env['EXPO_PUBLIC_MAPTILER_KEY']!;
 
 interface MapaRideProps {
@@ -36,7 +35,6 @@ export function MapaRide({
   const [error,  setError]     = useState(false);
   const [mapHtml, setMapHtml]  = useState<string | null>(null);
   const { userRole, user }     = useAuthStore();
-  const userId                 = user?.id ?? '';
   const timeoutRef             = useRef<ReturnType<typeof setTimeout> | null>(null);
   const intervalRef            = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -73,13 +71,6 @@ export function MapaRide({
 
   useEffect(() => { Location.requestForegroundPermissionsAsync().catch(() => {}); }, []);
 
-  const getSupabase = useCallback(async () => {
-    const token = await apiClient.getAccessToken();
-    return createClient(SUPABASE_URL, SUPABASE_KEY, {
-      global: { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-    });
-  }, []);
-
   const enviarUbicacion = useCallback(async () => {
     if (userRole !== 'conductor') return;
     try {
@@ -88,13 +79,12 @@ export function MapaRide({
       webviewRef.current?.injectJavaScript(
         `window.dispatchEvent(new CustomEvent('poolsar-map', { detail: ${JSON.stringify({ tipo: 'updateConductorMarker', payload: { lat, lng } })} })); true;`
       );
-      const sb = await getSupabase();
-      await sb.from('ubicaciones_tiempo_real').insert({
-        ride_id: rideId, conductor_id: userId,
-        lat, lng, velocidad_kmh: speed ? speed * 3.6 : null,
+      // La API toma el conductor del token y valida que el ride sea suyo y esté activo
+      await ridesService.enviarUbicacion(rideId, {
+        lat, lng, ...(speed ? { velocidadKmh: speed * 3.6 } : {}),
       });
     } catch { }
-  }, [rideId, userId, userRole, getSupabase]);
+  }, [rideId, userRole]);
 
   useEffect(() => {
     if (userRole !== 'conductor') return;
@@ -105,21 +95,23 @@ export function MapaRide({
 
   useEffect(() => {
     if (userRole !== 'pasajero' || !conductorId) return;
-    let ch: ReturnType<ReturnType<typeof createClient>['channel']>;
-    getSupabase().then(sb => {
-      ch = sb.channel(`ride-${rideId}`)
-        .on('postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'ubicaciones_tiempo_real', filter: `ride_id=eq.${rideId}` },
-          (payload) => {
-            const ub = payload.new as { lat: number; lng: number };
-            webviewRef.current?.injectJavaScript(
-              `window.dispatchEvent(new CustomEvent('poolsar-map', { detail: ${JSON.stringify({ tipo: 'updateConductorMarker', payload: { lat: ub.lat, lng: ub.lng } })} })); true;`
-            );
-          },
-        ).subscribe();
-    });
-    return () => { getSupabase().then(sb => { if (ch) sb.removeChannel(ch); }); };
-  }, [rideId, conductorId, userRole, getSupabase]);
+    const socket = getRealtime();
+    const onUbicacion = ({ new: ub }: { new: { lat: number; lng: number } }) => {
+      webviewRef.current?.injectJavaScript(
+        `window.dispatchEvent(new CustomEvent('poolsar-map', { detail: ${JSON.stringify({ tipo: 'updateConductorMarker', payload: { lat: ub.lat, lng: ub.lng } })} })); true;`
+      );
+    };
+    // Hay que volver a unirse a la sala tras cada reconexión del socket
+    const unirse = () => { void joinRide(socket, rideId); };
+    socket.on('ubicacion', onUbicacion);
+    socket.on('connect', unirse);
+    if (socket.connected) unirse();
+    return () => {
+      socket.off('ubicacion', onUbicacion);
+      socket.off('connect', unirse);
+      leaveRide(socket, rideId);
+    };
+  }, [rideId, conductorId, userRole]);
 
   if (error) {
     return (

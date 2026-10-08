@@ -14,6 +14,8 @@
 // =============================================================================
 import { io, type Socket } from 'socket.io-client';
 
+export type { Socket };
+
 export const REALTIME_PATH = '/api/v1/realtime';
 
 export type TokenProvider = () => string | null | undefined | Promise<string | null | undefined>;

@@ -1,21 +1,15 @@
 // =============================================================================
-// poolsar v0.2.0 — Hook useNotificaciones
-// Notificaciones in-app en tiempo real via Supabase Realtime.
-// Se suscribe a la tabla notificaciones del usuario autenticado.
+// poolsar — Hook useNotificaciones
+// Notificaciones in-app en tiempo real por WebSocket propio (antes Supabase Realtime).
+// La lista y el marcado de leídas pasan por la API: /notificaciones.
 // Evita depender solo de Ntfy (que requiere el celular registrado).
 //
-// Uso en ambas apps:
 //   const { notificaciones, noLeidas, marcarLeida } = useNotificaciones();
-//
-// apps/mobile-conductor/src/hooks/useNotificaciones.ts
-// apps/mobile-pasajero/src/hooks/useNotificaciones.ts
 // =============================================================================
-import { useState, useEffect, useRef } from 'react';
-import { createClient }                from '@supabase/supabase-js';
+import { useState, useEffect, useCallback } from 'react';
 import { useAuthStore }                from '../store/auth.store';
-
-const SUPABASE_URL = process.env['EXPO_PUBLIC_SUPABASE_URL']!;
-const SUPABASE_KEY = process.env['EXPO_PUBLIC_SUPABASE_ANON_KEY']!;
+import { notificacionesService }       from '../services/api.service';
+import { getRealtime }                 from '../services/realtime.service';
 
 export interface Notificacion {
   id:         string;
@@ -27,98 +21,54 @@ export interface Notificacion {
   creada_en:  string;
 }
 
+const aNotificacion = (n: Record<string, unknown>): Notificacion => ({
+  id:        String(n['id']),
+  tipo:      String(n['tipo'] ?? ''),
+  titulo:    String(n['titulo'] ?? ''),
+  cuerpo:    String(n['cuerpo'] ?? ''),
+  datos:     (n['datos'] as Record<string, unknown>) ?? null,
+  leida:     Boolean(n['leida']),
+  creada_en: String(n['created_at'] ?? new Date().toISOString()),
+});
+
 export function useNotificaciones() {
-  const { isAuthenticated, publicUserId: userId } = useAuthStore();
+  const { isAuthenticated } = useAuthStore();
   const [notificaciones, setNotificaciones] = useState<Notificacion[]>([]);
-  const supabaseRef = useRef(createClient(SUPABASE_URL, SUPABASE_KEY));
 
   const noLeidas = notificaciones.filter((n) => !n.leida).length;
 
-  // ---------------------------------------------------------------------------
-  // Carga inicial de las últimas 20 notificaciones
-  // ---------------------------------------------------------------------------
+  // Últimas 20 notificaciones
+  const cargar = useCallback(async () => {
+    try {
+      const data = await notificacionesService.listar(20);
+      setNotificaciones((data ?? []).map(aNotificacion));
+    } catch { /* sin red: se reintenta al reconectar */ }
+  }, []);
+
   useEffect(() => {
-    if (!isAuthenticated || !userId) return;
+    if (!isAuthenticated) { setNotificaciones([]); return; }
+    void cargar();
 
-    supabaseRef.current
-      .from('notificaciones')
-      .select('id, tipo, titulo, cuerpo, datos, leida, created_at')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(20)
-      .then(({ data }) => {
-        setNotificaciones(
-          (data ?? []).map((n: Record<string, unknown>) => ({
-            id:        String(n['id']),
-            tipo:      String(n['tipo'] ?? ''),
-            titulo:    String(n['titulo'] ?? ''),
-            cuerpo:    String(n['cuerpo'] ?? ''),
-            datos:     (n['datos'] as Record<string, unknown>) ?? null,
-            leida:     Boolean(n['leida']),
-            creada_en: String(n['created_at'] ?? ''),
-          }))
-        );
-      });
-  }, [isAuthenticated, userId]);
+    // Nuevas notificaciones llegan sin recargar
+    const socket = getRealtime();
+    const onNueva = ({ op, new: fila, truncated }: { op: string; new: Record<string, unknown>; truncated?: boolean }) => {
+      if (op !== 'INSERT') return;
+      if (truncated) { void cargar(); return; }
+      setNotificaciones((prev) => [aNotificacion({ ...fila, leida: false }), ...prev].slice(0, 20));
+    };
+    const onResync = () => { void cargar(); }; // tras un corte pudo perderse alguna
+    socket.on('notificacion', onNueva);
+    socket.on('resync', onResync);
+    return () => { socket.off('notificacion', onNueva); socket.off('resync', onResync); };
+  }, [isAuthenticated, cargar]);
 
-  // ---------------------------------------------------------------------------
-  // Realtime — nuevas notificaciones llegan sin recargar
-  // ---------------------------------------------------------------------------
-  useEffect(() => {
-    if (!isAuthenticated || !userId) return;
-
-    const channel = supabaseRef.current
-      .channel(`notificaciones-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event:  'INSERT',
-          schema: 'public',
-          table:  'notificaciones',
-          filter: `user_id=eq.${userId}`,
-        },
-        (payload) => {
-          const n = payload.new as Record<string, unknown>;
-          const nueva: Notificacion = {
-            id:        String(n['id']),
-            tipo:      String(n['tipo'] ?? ''),
-            titulo:    String(n['titulo'] ?? ''),
-            cuerpo:    String(n['cuerpo'] ?? ''),
-            datos:     (n['datos'] as Record<string, unknown>) ?? null,
-            leida:     false,
-            creada_en: String(n['created_at'] ?? new Date().toISOString()),
-          };
-          // Agregar al inicio y limitar a 20
-          setNotificaciones((prev) => [nueva, ...prev].slice(0, 20));
-        },
-      )
-      .subscribe();
-
-    return () => { supabaseRef.current.removeChannel(channel); };
-  }, [isAuthenticated, userId]);
-
-  // ---------------------------------------------------------------------------
-  // Marcar como leída
-  // ---------------------------------------------------------------------------
   const marcarLeida = async (notificacionId: string) => {
-    await supabaseRef.current
-      .from('notificaciones')
-      .update({ leida: true })
-      .eq('id', notificacionId);
-
-    setNotificaciones((prev) =>
-      prev.map((n) => n.id === notificacionId ? { ...n, leida: true } : n)
-    );
+    await notificacionesService.marcarLeida(notificacionId);
+    setNotificaciones((prev) => prev.map((n) => n.id === notificacionId ? { ...n, leida: true } : n));
   };
 
   const marcarTodasLeidas = async () => {
-    if (!userId) return;
-    await supabaseRef.current
-      .from('notificaciones')
-      .update({ leida: true })
-      .eq('user_id', userId)
-      .eq('leida', false);
-
+    await notificacionesService.marcarTodasLeidas();
     setNotificaciones((prev) => prev.map((n) => ({ ...n, leida: true })));
   };
 

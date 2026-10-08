@@ -44,6 +44,7 @@ class ApiClient {
 
   async clearTokens() {
     await Promise.all(Object.values(KEYS).map((k) => SecureStore.deleteItemAsync(k)));
+    this.onTokensCleared?.();
   }
 
   async getAccessToken(): Promise<string | null> {
@@ -77,15 +78,16 @@ class ApiClient {
       },
     });
 
-    // Token expirado — intentar renovar una vez
-    if (false && response.status === 401 && retry) {
-      const refreshed = await this.tryRefresh();
+    // Token expirado — intentar renovar una vez (los endpoints /auth/* no se reintentan:
+    // un 401 en /auth/login es "contraseña incorrecta", no "sesión vencida")
+    if (response.status === 401 && retry && !path.startsWith('/auth/')) {
+      const refreshed = await this.refreshSession();
       if (refreshed) {
         return this.fetchWithAuth<T>(path, options, false);
       }
-      // Refresh también falló — sesión completamente expirada
-      // Emitir evento global para que el root layout redirija al login
-      // DeviceEventEmitter.emit(SESSION_EXPIRED_EVENT);
+      // Refresh falló. Si el servidor invalidó la sesión (tokens ya borrados) se avisa para
+      // volver al login; si fue solo un corte de red los tokens siguen y se reintentará.
+      if (!(await this.getAccessToken())) DeviceEventEmitter.emit(SESSION_EXPIRED_EVENT);
       throw new ApiError(401, 'Sesión expirada. Inicia sesión nuevamente.');
     }
 
@@ -101,6 +103,23 @@ class ApiClient {
     return await response.json();
   }
 
+  /** Se invoca al borrar los tokens (logout / sesión vencida). Lo usa el WebSocket para cerrarse. */
+  onTokensCleared?: () => void;
+
+  private refreshing: Promise<boolean> | null = null;
+
+  /**
+   * Renueva la sesión con el refresh token. Una sola renovación a la vez: el servidor
+   * rota el refresh token en cada uso y reutilizar uno ya rotado revoca la sesión,
+   * así que dos peticiones con 401 simultáneas NO deben refrescar por separado.
+   */
+  refreshSession(): Promise<boolean> {
+    if (!this.refreshing) {
+      this.refreshing = this.tryRefresh().finally(() => { this.refreshing = null; });
+    }
+    return this.refreshing;
+  }
+
   private async tryRefresh(): Promise<boolean> {
     try {
       const refreshToken = await SecureStore.getItemAsync(KEYS.refreshToken);
@@ -112,22 +131,35 @@ class ApiClient {
         body: JSON.stringify({ refreshToken }),
       });
 
-      if (!res.ok) {
+      // Solo un rechazo explícito del servidor cierra la sesión; un fallo de red o un
+      // 5xx no debe desloguear al usuario.
+      if (res.status === 401 || res.status === 400) {
         await this.clearTokens();
         return false;
       }
+      if (!res.ok) return false;
 
       const { accessToken, refreshToken: newRefreshToken } = await res.json();
       const role = await this.getUserRole() ?? '';
       const userId = await SecureStore.getItemAsync(KEYS.userId) ?? '';
       const publicUserId = await this.getPublicUserId();
-      
+
       await this.saveTokens(accessToken, newRefreshToken, role, userId, publicUserId);
       return true;
     } catch {
-      await this.clearTokens();
-      return false;
+      return false; // sin red
     }
+  }
+
+  /** Cierra la sesión en el servidor (revoca el refresh token) antes de borrar los tokens locales. */
+  async logoutServer(): Promise<void> {
+    const refreshToken = await SecureStore.getItemAsync(KEYS.refreshToken);
+    if (!refreshToken) return;
+    await fetch(`${this.baseUrl}/auth/logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    }).catch(() => undefined);
   }
 
   // Métodos públicos
@@ -166,7 +198,8 @@ export const authService = {
     apiClient.post<{ accessToken: string; refreshToken: string; expiresIn: number; user: { id: string; email: string; userRole: string } }>('/auth/login', { email, password }),
   register: (data: { email: string; password: string; fullName: string; role: 'conductor' | 'pasajero'; phone?: string }) =>
     apiClient.post('/auth/register', data),
-  logout: () => apiClient.post('/auth/logout'),
+  logout: () => apiClient.logoutServer(),
+  forgotPassword: (email: string) => apiClient.post('/auth/forgot-password', { email }),
 };
 
 export const usersService = {
@@ -185,6 +218,8 @@ export const ridesService = {
   misRides: () => apiClient.get('/rides/mis-rides'),
   actualizar: (id: string, data: unknown) => apiClient.patch(`/rides/${id}/estado`, data),
   solicitar: (id: string, data: unknown) => apiClient.post(`/rides/${id}/solicitar`, data),
+  enviarUbicacion: (id: string, data: { lat: number; lng: number; velocidadKmh?: number; rumbo?: number; precisionM?: number }) =>
+    apiClient.post(`/rides/${id}/ubicacion`, data),
 };
 
 export const sosService = {
@@ -202,4 +237,10 @@ export const vehiclesService = {
 export const telemetryService = {
   enviarBatch: (data: unknown) => apiClient.post('/telemetry/batch', data),
   enviarResumen: (data: unknown) => apiClient.post('/telemetry/resumen', data),
+};
+
+export const notificacionesService = {
+  listar: (limit = 20) => apiClient.get<Record<string, unknown>[]>(`/notificaciones?limit=${limit}`),
+  marcarLeida: (id: string) => apiClient.patch(`/notificaciones/${id}/leida`),
+  marcarTodasLeidas: () => apiClient.post('/notificaciones/leer-todas'),
 };

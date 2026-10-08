@@ -1,7 +1,7 @@
 // =============================================================================
 // poolsar v0.2.0 — Pantalla Recuperar Contraseña
-// Usa Supabase Auth para enviar el email de reset.
-// El link del email redirige a la app via deep link.
+// Pide a la API propia el enlace de restablecimiento (POST /auth/forgot-password).
+// La API responde igual exista o no el email.
 // apps/mobile-conductor/src/features/auth/ForgotPasswordScreen.tsx
 // apps/mobile-pasajero/src/features/auth/ForgotPasswordScreen.tsx
 // =============================================================================
@@ -11,12 +11,7 @@ import {
   StyleSheet, ActivityIndicator, Alert,
 } from 'react-native';
 import { router }        from 'expo-router';
-import { createClient }  from '@supabase/supabase-js';
-
-const supabase = createClient(
-  process.env['EXPO_PUBLIC_SUPABASE_URL']!,
-  process.env['EXPO_PUBLIC_SUPABASE_ANON_KEY']!,
-);
+import { authService, ApiError } from '../../services/api.service';
 
 type Estado = 'idle' | 'enviando' | 'enviado' | 'error';
 
@@ -34,21 +29,13 @@ export default function ForgotPasswordScreen() {
 
     setEstado('enviando');
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(emailLimpio, {
-        // El link redirige a la app via deep link configurado en app.json
-        redirectTo: 'poolsar://reset-password',
-      });
-
-      if (error) {
-        setEstado('error');
-        setMensaje(error.message);
-        return;
-      }
-
+      await authService.forgotPassword(emailLimpio);
       setEstado('enviado');
-    } catch {
+    } catch (err) {
       setEstado('error');
-      setMensaje('Error de conexión. Intenta de nuevo.');
+      setMensaje(err instanceof ApiError && err.status === 429
+        ? 'Demasiados intentos. Espera un momento.'
+        : 'Error de conexión. Intenta de nuevo.');
     }
   };
 

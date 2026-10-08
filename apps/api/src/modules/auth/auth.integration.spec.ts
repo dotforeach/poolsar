@@ -285,6 +285,22 @@ suite('Auth propia (HTTP + Postgres)', () => {
       expect((await post('/auth/reset-password', { token, password: 'NuevaClave#2026' })).statusCode).toBe(400);
     });
 
+    it('el enlace del correo apunta a una página servida por la API, con cabeceras seguras', async () => {
+      await post('/auth/forgot-password', { email: email('cond') });
+      const link = /(https?:\/\/\S+\?token=[\w-]+)/.exec(captured.join('\n'))![1]!;
+      expect(link).toContain('/api/v1/auth/reset-password?token=');
+
+      const page = await app.inject({ method: 'GET', url: new URL(link).pathname + new URL(link).search });
+      expect(page.statusCode).toBe(200);
+      expect(page.headers['content-type']).toMatch(/text\/html/);
+      expect(page.headers['cache-control']).toBe('no-store');
+      expect(page.headers['referrer-policy']).toBe('no-referrer');
+      expect(String(page.headers['content-security-policy'])).toContain("default-src 'none'");
+      expect(page.body).toContain('Nueva contraseña');
+      // el token NO se incrusta en el HTML (se lee en el navegador)
+      expect(page.body).not.toContain(new URL(link).searchParams.get('token')!);
+    });
+
     it('no genera enlace para las cuentas sintéticas del bot de WhatsApp', async () => {
       await post('/auth/forgot-password', { email: 'wa-50700000000@bot.poolsar.app' });
       expect(tokenFromLog()).toBeUndefined();

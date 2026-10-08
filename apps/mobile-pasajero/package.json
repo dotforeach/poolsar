@@ -10,11 +10,11 @@
   },
   "dependencies": {
     "@poolsar/config": "workspace:*",
+    "@poolsar/realtime": "workspace:*",
     "@poolsar/types": "workspace:*",
     "@poolsar/utils": "workspace:*",
     "@react-native-async-storage/async-storage": "^2.2.0",
     "@react-native-community/netinfo": "^11.4.1",
-    "@supabase/supabase-js": "^2.49.4",
     "@tanstack/react-query": "^5.99.0",
     "expo": "~54.0.34",
     "expo-dev-client": "~6.0.21",

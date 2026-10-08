@@ -1,20 +1,17 @@
 // =============================================================================
 // poolsar v0.1.0 — Pantalla Mapa con tracking GPS en vivo
 // Usa Leaflet (OpenStreetMap) via WebView — sin API key de Google Maps.
-// Conductor: envía su posición cada 5s a Supabase Realtime.
-// Pasajero: ve la posición del conductor en tiempo real.
+// Conductor: envía su posición cada 5s a la API (POST /rides/:id/ubicacion).
+// Pasajero: ve la posición del conductor en tiempo real por WebSocket.
 // =============================================================================
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { View, StyleSheet, ActivityIndicator, Text } from 'react-native';
 import { WebView }              from 'react-native-webview';
 import * as Location            from 'expo-location';
-import { createClient }         from '@supabase/supabase-js';
+import { joinRide, leaveRide }  from '@poolsar/realtime';
 import { useAuthStore }         from '../../store/auth.store';
-import { telemetryService }     from '../../services/api.service';
-import type { UbicacionTiempoReal } from '@poolsar/types';
-
-const SUPABASE_URL = process.env['EXPO_PUBLIC_SUPABASE_URL']!;
-const SUPABASE_KEY = process.env['EXPO_PUBLIC_SUPABASE_ANON_KEY']!;
+import { ridesService }         from '../../services/api.service';
+import { getRealtime }          from '../../services/realtime.service';
 
 interface MapaRideProps {
   rideId:       string;
@@ -33,8 +30,7 @@ export function MapaRide({
   const webviewRef                    = useRef<WebView>(null);
   const [listo, setListo]             = useState(false);
   const [miUbicacion, setMiUbicacion] = useState<{ lat: number; lng: number } | null>(null);
-  const { userRole, userId }          = useAuthStore();
-  const supabase                      = createClient(SUPABASE_URL, SUPABASE_KEY);
+  const { userRole }                  = useAuthStore();
   const intervalRef                   = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // ---------------------------------------------------------------------------
@@ -64,17 +60,14 @@ export function MapaRide({
     // Actualizar mapa local
     enviarMensajeWebview('updateConductorMarker', { lat, lng });
 
-    // Enviar a Supabase para que el pasajero lo vea
-    await supabase.from('ubicaciones_tiempo_real').insert({
-      ride_id:      rideId,
-      conductor_id: userId,
-      lat, lng,
-      velocidad_kmh: speed ? speed * 3.6 : null,
+    // Publicar en la API (el conductor sale del token) para que el pasajero lo vea
+    await ridesService.enviarUbicacion(rideId, {
+      lat, lng, ...(speed ? { velocidadKmh: speed * 3.6 } : {}),
     });
 
     // Telemetría en batch (se acumula y envía cada 60 puntos)
     // Manejado por el hook useTelemetria
-  }, [rideId, userId, userRole]);
+  }, [rideId, userRole]);
 
   useEffect(() => {
     if (userRole !== 'conductor') return;
@@ -93,28 +86,25 @@ export function MapaRide({
   useEffect(() => {
     if (userRole !== 'pasajero' || !conductorId) return;
 
-    const channel = supabase
-      .channel(`ride-tracking-${rideId}`)
-      .on(
-        'postgres_changes',
-        {
-          event:  'INSERT',
-          schema: 'public',
-          table:  'ubicaciones_tiempo_real',
-          filter: `ride_id=eq.${rideId}`,
-        },
-        (payload) => {
-          const ub = payload.new as UbicacionTiempoReal;
-          enviarMensajeWebview('updateConductorMarker', {
-            lat:          ub.lat,
-            lng:          ub.lng,
-            velocidadKmh: ub.velocidadKmh,
-          });
-        },
-      )
-      .subscribe();
+    const socket = getRealtime();
+    const onUbicacion = ({ new: ub }: { new: { lat: number; lng: number; velocidad_kmh?: number | null } }) => {
+      enviarMensajeWebview('updateConductorMarker', {
+        lat:          ub.lat,
+        lng:          ub.lng,
+        velocidadKmh: ub.velocidad_kmh ?? undefined,
+      });
+    };
+    // Hay que volver a unirse a la sala tras cada reconexión del socket
+    const unirse = () => { void joinRide(socket, rideId); };
+    socket.on('ubicacion', onUbicacion);
+    socket.on('connect', unirse);
+    if (socket.connected) unirse();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      socket.off('ubicacion', onUbicacion);
+      socket.off('connect', unirse);
+      leaveRide(socket, rideId);
+    };
   }, [rideId, conductorId, userRole]);
 
   // ---------------------------------------------------------------------------

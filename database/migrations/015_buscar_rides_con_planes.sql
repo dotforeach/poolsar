@@ -10,6 +10,9 @@
 --      luego por proximidad y hora
 -- =============================================================================
 
+-- El tipo de retorno cambia respecto a 008: Postgres exige DROP previo.
+DROP FUNCTION IF EXISTS public.buscar_rides_cercanos(NUMERIC, NUMERIC, INT, DATE, INT, BOOLEAN);
+
 CREATE OR REPLACE FUNCTION public.buscar_rides_cercanos(
   p_origen_lat   NUMERIC,
   p_origen_lng   NUMERIC,

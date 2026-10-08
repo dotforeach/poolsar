@@ -1,0 +1,70 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# POOLSAR — Docker Compose (desarrollo local, arquitectura monolito)
+# Levanta solo la infraestructura: PostgreSQL+PostGIS, Redis y MinIO.
+# Las apps corren localmente con pnpm dev.
+# Producción: infra/docker/docker-compose.prod.yml
+#
+# Puertos de host desplazados (5436/6380) para convivir con otros stacks
+# locales que usan 5432/6379.
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  postgres:
+    image: postgis/postgis:16-3.5
+    container_name: poolsar_pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: poolsar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-poolsar_dev_pass}
+      POSTGRES_DB: poolsar
+    ports:
+      - "5436:5432"
+    volumes:
+      - poolsar_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U poolsar -d poolsar"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: poolsar_redis
+    restart: unless-stopped
+    command: redis-server --loglevel warning
+    ports:
+      - "6380:6379"
+    volumes:
+      - poolsar_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    # minio/minio fue retirada de Docker Hub y Quay; Chainguard mantiene un build compatible.
+    # En AWS se reemplaza por S3 (misma API, cliente 'minio' sin cambios).
+    image: cgr.dev/chainguard/minio:latest
+    container_name: poolsar_minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-poolsar_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-poolsar_minio_pass}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - poolsar_minio_data:/data
+
+volumes:
+  poolsar_pg_data:
+  poolsar_redis_data:
+  poolsar_minio_data:
+
+# ── Uso ────────────────────────────────────────────────────────────────────────
+# docker compose up -d            → postgres + redis + minio
+# pnpm db:migrate                 → aplica database/migrations/*.sql
+# docker compose down -v          → destruye volúmenes (empezar de cero)

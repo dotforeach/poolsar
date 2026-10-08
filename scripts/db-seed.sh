@@ -11,7 +11,7 @@ if [ -f ".env" ]; then
   export $(grep -v '^#' .env | xargs 2>/dev/null) || true
 fi
 
-DATABASE_URL="${DATABASE_URL:-postgresql://postgres:poolsar_dev_pass@localhost:54322/postgres}"
+DATABASE_URL="${DATABASE_URL:-postgresql://poolsar:poolsar_dev_pass@localhost:5436/poolsar}"
 
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "  poolsar — Seeds de desarrollo"

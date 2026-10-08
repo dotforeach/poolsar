@@ -23,6 +23,21 @@ ALTER TABLE public.suscripciones
   ADD COLUMN IF NOT EXISTS wompi_transaction_id TEXT;
 
 -- Tabla pagos: registro de intentos de pago via Wompi
+-- 003 crea una tabla pagos con otro esquema (sin 'referencia'). Desde cero está
+-- vacía y se reemplaza; si ya tiene filas (BD existente) se deja intacta.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.tables
+             WHERE table_schema = 'public' AND table_name = 'pagos')
+     AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'pagos'
+                       AND column_name = 'referencia')
+     AND NOT EXISTS (SELECT 1 FROM public.pagos) THEN
+    DROP TABLE public.pagos CASCADE;
+  END IF;
+END
+$$;
+
 CREATE TABLE IF NOT EXISTS public.pagos (
   id                   UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
   conductor_id         UUID          NOT NULL REFERENCES public.conductores(id) ON DELETE CASCADE,
@@ -85,7 +100,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-GRANT EXECUTE ON FUNCTION public.fn_registrar_ride_extra TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_registrar_ride_extra(UUID, UUID, UUID) TO service_role;
 
 -- ---------------------------------------------------------------------------
 -- 3. Actualizar fn_descontar_ride_suscripcion
@@ -202,7 +217,7 @@ GRANT EXECUTE ON FUNCTION public.fn_resumen_mes_conductor(UUID) TO authenticated
 --    fn_limpiar_ubicaciones_antiguas ya existe en migration 007.
 --    Registrar el job aquí para que sea reproducible.
 -- ---------------------------------------------------------------------------
-DO $$
+DO $do$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_extension WHERE extname = 'pg_cron'
@@ -214,7 +229,7 @@ BEGIN
     );
   END IF;
 END;
-$$;
+$do$;
 
 COMMENT ON FUNCTION public.fn_descontar_ride_suscripcion IS
   'v0.2.1 — Plan Free permite rides extra con registro en pay_per_ride_log. '

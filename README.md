@@ -5,7 +5,7 @@
 [![API](https://img.shields.io/badge/API-NestJS_11-E0234E?logo=nestjs)](apps/api)
 [![Mobile](https://img.shields.io/badge/Mobile-Expo_SDK_54-000020?logo=expo)](apps/mobile-conductor)
 [![DB](https://img.shields.io/badge/DB-PostgreSQL_15_+_PostGIS-4169E1?logo=postgresql)](database)
-[![License](https://img.shields.io/badge/License-Privado-red)](LICENSE)
+[![License](https://img.shields.io/badge/License-GPL--3.0-blue)](LICENSE)
 
 ---
 

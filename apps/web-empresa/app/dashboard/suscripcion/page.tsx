@@ -1,4 +1,3 @@
-// @ts-nocheck
 'use client';
 // =============================================================================
 // poolsar web-empresa — Suscripción
@@ -8,12 +7,17 @@ import { useQuery }  from '@tanstack/react-query';
 import { fetchApi }  from '@/lib/fetchApi';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+interface MiOrganizacion {
+  plan_tipo?: string;
+  organizacion_conductores?: Record<string, unknown>[];
+}
+
 const queryClient = new QueryClient();
 
 function SuscripcionContent() {
   const { data: org } = useQuery({
     queryKey: ['empresa', 'suscripcion'],
-    queryFn:  () => fetchApi('/planes/mi-organizacion'),
+    queryFn:  () => fetchApi<MiOrganizacion>('/planes/mi-organizacion'),
   });
 
   const planTipo   = org?.plan_tipo ?? 'equipo';

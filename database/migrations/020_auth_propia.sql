@@ -4,7 +4,7 @@
 -- auth_credentials.auth_id es el mismo UUID que public.users.auth_id y que el
 -- claim `sub` del JWT, de modo que los tokens y las FKs existentes no cambian.
 -- password_hash admite los hashes bcrypt ($2a$/$2b$) de GoTrue tal cual: ver
--- docs/MIGRACION-MONOLITO.md para importar auth.users de una instalación previa.
+-- docs/migracion-monolito.md para importar auth.users de una instalación previa.
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS public.auth_credentials (

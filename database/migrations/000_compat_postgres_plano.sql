@@ -7,7 +7,7 @@
 -- En el monolito no existe GoTrue ni PostgREST. Este shim define esos objetos
 -- para que las migraciones corran sin cambios. La API se conecta como dueña de
 -- las tablas, por lo que RLS no se aplica; la autorización vive en la API.
--- Se elimina cuando se depuren las políticas RLS (ver docs/MIGRACION-MONOLITO.md).
+-- Se elimina cuando se depuren las políticas RLS (ver docs/migracion-monolito.md).
 -- =============================================================================
 
 DO $$

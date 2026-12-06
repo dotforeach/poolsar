@@ -1,5 +1,7 @@
 # poolsar v0.1.0 — Guía de Despliegue a Producción
 
+> **Guía histórica.** Describe el despliegue anterior a la migración al monolito (VPS Hetzner, Valkey, Stripe y Supabase). Para el despliegue vigente (Docker Compose + Caddy) ver [operacion.md](operacion.md).
+
 ## Opción recomendada: VPS Hetzner CX22 (~€5.5/mes)
 
 **Especificaciones mínimas:** 2 vCPU, 4GB RAM, 40GB SSD, Ubuntu 24.04 LTS

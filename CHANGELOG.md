@@ -6,11 +6,13 @@
 - Seguridad: `next` 15.2.4 → 15.5.29 (RCE/DoS críticos) y 16.2.6 → 16.5.0; `fastify`, `@nestjs/platform-fastify`, `@fastify/static` y transitivas (`undici`, `ws`, `engine.io`, `node-forge`, `fast-uri`, `cross-spawn`, `shell-quote`, `sharp`, `js-yaml`, `zod`, `xmldom`…) parcheadas con `pnpm.overrides`
 - Pendiente por requerir migración mayor: Nest 12, Next 16 en los paneles, Expo SDK 58/RN 0.88, TypeScript 7 (Nest CLI aún no lo soporta), Tailwind 4, ESLint 10, Jest 30. Sin parche disponible dentro de la major actual: `tar` 7 y `decode-uri-component` (solo tooling de build/`minio`)
 - Fix: `health.controller` (tipos de `setTimeout`), mocks obsoletos de `@supabase/supabase-js` en tests, `trustProxy` con fastify 5.12, Jest transpila deps ESM-only de fastify
-- Capturas de todas las apps en `docs/screenshots/`
+- Capturas de todas las apps en `docs/capturas/`
+- Documentación reestructurada: README breve con tablas, diagramas Mermaid y enlaces; el detalle pasó a `docs/arquitectura.md`, `docs/operacion.md` y `docs/modelo-de-negocio.md`; archivos renombrados a minúsculas (`migracion-monolito.md`, `integracion-yappy.md`, `despliegue-vps.md`)
+- Docs corregidas: precios de los planes de conductor (Free $0 · 8 rides, Básico $8 · 30, Pro $18 · 80, según migración 013), `apps/web` es la landing pública y no un esqueleto duplicado, y la licencia es GPL-3.0
 
 ## v0.3.0 — 2026-10-08 (rama `poolsar_monolitic`): arquitectura monolito, sin Supabase
 
-Ver el detalle, las decisiones y lo pendiente en [`docs/MIGRACION-MONOLITO.md`](docs/MIGRACION-MONOLITO.md).
+Ver el detalle, las decisiones y lo pendiente en [`docs/migracion-monolito.md`](docs/migracion-monolito.md).
 
 ### Infraestructura
 - PostgreSQL 16 + PostGIS plano, Redis 7 y MinIO en `docker-compose.yml`; migraciones 000–023 corren desde una BD vacía

@@ -21,7 +21,8 @@ async function bootstrap(): Promise<void> {
       bodyLimit: 10485760,
       // IP real del cliente tras Caddy/ALB (rate limiting por IP). Número de
       // proxies de confianza delante de la API; 0 = ninguno.
-      trustProxy: Number(process.env['TRUST_PROXY_HOPS'] ?? 0) || false,
+      // fastify acepta un número de saltos en runtime aunque sus tipos 5.12 no lo declaren.
+      trustProxy: (Number(process.env['TRUST_PROXY_HOPS'] ?? 0) || false) as unknown as boolean,
     }),
     { rawBody: true }, // necesario para verificar la firma del webhook de WhatsApp
   );

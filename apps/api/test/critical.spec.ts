@@ -41,7 +41,7 @@ const mockSupabaseClient = {
 
 jest.mock('@supabase/supabase-js', () => ({
   createClient: () => mockSupabaseClient,
-}));
+}), { virtual: true });
 
 // El cliente de datos ya no habla HTTP con PostgREST sino SQL con pg: se aísla
 // aquí en lugar de simular sus llamadas a fetch.

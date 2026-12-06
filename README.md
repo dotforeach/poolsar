@@ -9,8 +9,23 @@
 
 ---
 
+## Capturas
+
+| Panel admin | Centro de comando policial |
+|---|---|
+| ![Panel admin](docs/screenshots/web-admin-dashboard.jpg) | ![Centro de comando](docs/screenshots/web-policia-centro-comando.jpg) |
+
+| Landing pública | Apps móviles (conductor y pasajero) |
+|---|---|
+| ![Landing](docs/screenshots/web-landing.jpg) | <img src="docs/screenshots/mobile-login.jpg" width="420" alt="Login móvil"> |
+
+Portal B2B (`web-empresa`) y más detalles en [`docs/screenshots/`](docs/screenshots/README.md).
+
+---
+
 ## Tabla de contenidos
 
+- [Capturas](#capturas)
 - [Arquitectura](#arquitectura)
 - [Stack técnico](#stack-técnico)
 - [Roles y aplicaciones](#roles-y-aplicaciones)

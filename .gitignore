@@ -185,3 +185,6 @@ infra/docker/.env
 
 # turbo prune (build de imágenes Docker)
 out/
+
+# CodeGraph (índice local)
+.codegraph/

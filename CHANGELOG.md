@@ -1,5 +1,13 @@
 # Changelog — poolsar
 
+## v0.3.1 — 2026-12-05: auditoría de dependencias y seguridad
+
+- Actualizadas dependencias menores/parches (react-query, zustand, nativewind, maplibre, tailwind postcss, ts-jest, typescript-eslint, etc.)
+- Seguridad: `next` 15.2.4 → 15.5.29 (RCE/DoS críticos) y 16.2.6 → 16.5.0; `fastify`, `@nestjs/platform-fastify`, `@fastify/static` y transitivas (`undici`, `ws`, `engine.io`, `node-forge`, `fast-uri`, `cross-spawn`, `shell-quote`, `sharp`, `js-yaml`, `zod`, `xmldom`…) parcheadas con `pnpm.overrides`
+- Pendiente por requerir migración mayor: Nest 12, Next 16 en los paneles, Expo SDK 58/RN 0.88, TypeScript 7 (Nest CLI aún no lo soporta), Tailwind 4, ESLint 10, Jest 30. Sin parche disponible dentro de la major actual: `tar` 7 y `decode-uri-component` (solo tooling de build/`minio`)
+- Fix: `health.controller` (tipos de `setTimeout`), mocks obsoletos de `@supabase/supabase-js` en tests, `trustProxy` con fastify 5.12, Jest transpila deps ESM-only de fastify
+- Capturas de todas las apps en `docs/screenshots/`
+
 ## v0.3.0 — 2026-10-08 (rama `poolsar_monolitic`): arquitectura monolito, sin Supabase
 
 Ver el detalle, las decisiones y lo pendiente en [`docs/MIGRACION-MONOLITO.md`](docs/MIGRACION-MONOLITO.md).

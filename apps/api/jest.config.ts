@@ -5,7 +5,10 @@ const config: Config = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir:              'src',
   testRegex:            '.*\\.spec\\.ts$',
-  transform:            { '^.+\\.(t|j)s$': 'ts-jest' },
+  // Fastify 5.12+ arrastra dependencias ESM-only (cookie@2, path-to-regexp@9);
+  // Jest 29 (CJS) las transpila con ts-jest en lugar de ignorarlas.
+  transform:            { '^.+\\.(t|j)s$': ['ts-jest', { tsconfig: { allowJs: true, esModuleInterop: true } }] },
+  transformIgnorePatterns: ['^(?!.*(cookie@2|path-to-regexp@9)).*node_modules'],
   collectCoverageFrom:  ['**/*.(t|j)s'],
   coverageDirectory:    '../coverage',
   testEnvironment:      'node',

@@ -16,7 +16,11 @@ const TIMEOUT_MS = 2000;
 const conTimeout = <T>(p: Promise<T>, nombre: string): Promise<T> =>
   Promise.race([
     p,
-    new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${nombre}: sin respuesta en ${TIMEOUT_MS}ms`)), TIMEOUT_MS).unref()),
+    new Promise<T>((_, rej) => {
+      const timer = setTimeout(() => rej(new Error(`${nombre}: sin respuesta en ${TIMEOUT_MS}ms`)), TIMEOUT_MS);
+      // En Node devuelve Timeout (con unref); con tipos DOM es number.
+      (timer as unknown as { unref?: () => void }).unref?.();
+    }),
   ]);
 
 @ApiTags('Health')

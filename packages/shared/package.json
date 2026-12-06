@@ -12,11 +12,11 @@
     "./utils/*": "./src/utils/*.ts"
   },
   "peerDependencies": {
+    "expo-router": "*",
     "react": "*",
-    "react-native": "*",
-    "expo-router": "*"
+    "react-native": "*"
   },
   "dependencies": {
-    "zustand": "^5.0.13"
+    "zustand": "^5.1.0"
   }
 }

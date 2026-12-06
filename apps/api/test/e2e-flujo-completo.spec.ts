@@ -47,7 +47,7 @@ const mockSupabase = {
 
 jest.mock('@supabase/supabase-js', () => ({
   createClient: () => mockSupabase,
-}));
+}), { virtual: true });
 
 // ---------------------------------------------------------------------------
 // Datos de prueba fijos
